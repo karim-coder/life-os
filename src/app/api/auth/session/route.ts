@@ -1,22 +1,20 @@
 import { ok } from "@/lib/auth-utils";
-import { verifySession } from "@/lib/auth";
-import type { NextRequest } from "next/server";
+import { demoEnabled, isDemo } from "@/lib/demo";
+import { currentUser } from "@/lib/route";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/auth/session
-export async function GET(req: NextRequest) {
-  const cookie = req.headers.get("cookie") || "";
-  const match = cookie.match(/lifeos-session=([^;]+)/);
-  if (!match) return ok({ authenticated: false });
-
-  const session = verifySession(match[1]);
-  if (!session) return ok({ authenticated: false });
-
+// GET /api/auth/session — only reports fully signed-in users
+export async function GET(req: Request) {
+  const user = await currentUser(req);
+  const server = { demo: demoEnabled(), registration: process.env.DISABLE_REGISTRATION !== "true" };
+  if (!user) return ok({ authenticated: false, server });
   return ok({
     authenticated: true,
-    twoFactorVerified: session.twoFactorVerified,
-    email: session.email,
-    userId: session.userId,
+    email: user.email,
+    name: user.name,
+    isDemo: isDemo(user),
+    twoFactor: user.totpVerified && !!user.totpSecret,
+    server,
   });
 }

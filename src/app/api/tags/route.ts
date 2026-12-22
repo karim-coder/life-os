@@ -1,26 +1,15 @@
 import { db } from "@/lib/db";
-import { ok, parseBody } from "@/lib/api";
-import type { NextRequest } from "next/server";
+import { ok } from "@/lib/api";
+import { withUser } from "@/lib/route";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/tags
-export async function GET() {
+export const GET = withUser(async (_req, { userId }) => {
   const tags = await db.tag.findMany({
+    where: { userId, items: { some: {} } },
     orderBy: { name: "asc" },
     include: { _count: { select: { items: true } } },
   });
   return ok({ tags });
-}
-
-// POST /api/tags
-export async function POST(req: NextRequest) {
-  const body = await parseBody(req);
-  if (!body.name) return ok({ error: "name required" }, { status: 400 });
-  const tag = await db.tag.upsert({
-    where: { name: body.name },
-    update: { color: body.color },
-    create: { name: body.name, color: body.color || "#71717a" },
-  });
-  return ok(tag);
-}
+});

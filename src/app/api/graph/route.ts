@@ -1,20 +1,21 @@
 import { db } from "@/lib/db";
 import { ok } from "@/lib/api";
-import type { NextRequest } from "next/server";
+import { ITEM_TYPE_MAP } from "@/lib/constants";
+import { withUser } from "@/lib/route";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/graph?center=<itemId>&depth=1|2&limit=80
 // Returns nodes (items + projects) and edges (links + project memberships)
-export async function GET(req: NextRequest) {
+export const GET = withUser(async (req, { userId }) => {
   const sp = req.nextUrl.searchParams;
   const centerId = sp.get("center");
-  const depth = Number(sp.get("depth") || 2);
-  const limit = Math.min(Number(sp.get("limit") || 100), 200);
+  const depth = Math.min(Math.max(Number(sp.get("depth")) || 2, 1), 4);
+  const limit = Math.min(Math.max(Number(sp.get("limit")) || 150, 1), 300);
 
   // If a center item is given, BFS outward through links; otherwise return all linked items + projects
   let itemIds = new Set<string>();
-  let projectIds = new Set<string>();
+  const projectIds = new Set<string>();
 
   if (centerId) {
     // BFS
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest) {
     for (let d = 0; d < depth && frontier.length; d++) {
       const next: string[] = [];
       const links = await db.link.findMany({
-        where: { OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }] },
+        where: { from: { userId }, OR: [{ fromId: { in: frontier } }, { toId: { in: frontier } }] },
       });
       for (const l of links) {
         if (!visited.has(l.fromId)) { visited.add(l.fromId); next.push(l.fromId); }
@@ -40,8 +41,9 @@ export async function GET(req: NextRequest) {
   // Fetch items (optionally filtered by center BFS)
   const items = await db.item.findMany({
     where: centerId
-      ? { id: { in: Array.from(itemIds) } }
-      : { status: { not: "archived" } },
+      ? { userId, id: { in: Array.from(itemIds) } }
+      : { userId, status: { not: "archived" } },
+    orderBy: { updatedAt: "desc" },
     take: limit,
     include: { domain: true, project: { select: { id: true, name: true, color: true } } },
   });
@@ -59,21 +61,20 @@ export async function GET(req: NextRequest) {
 
   // fetch projects
   const projects = await db.project.findMany({
-    where: projectIds.size ? { id: { in: Array.from(projectIds) } } : { status: "active" },
-    take: 30,
+    where: { userId, ...(projectIds.size ? { id: { in: Array.from(projectIds) } } : { status: "active" }) },
+    take: 50,
   });
 
   // Build nodes
   const nodes = [
     ...items.map((it) => {
-      const meta = it.metadata ? safeParse(it.metadata) : {};
       return {
         id: it.id,
         kind: "item" as const,
         type: it.type,
         title: it.title,
         status: it.status,
-        color: TYPE_COLORS[it.type] || "#71717a",
+        color: ITEM_TYPE_MAP[it.type]?.color || "#71717a",
         domainId: it.domainId,
         projectId: it.projectId,
         projectName: it.project?.name,
@@ -114,32 +115,4 @@ export async function GET(req: NextRequest) {
   ];
 
   return ok({ nodes, edges });
-}
-
-function safeParse(s: string) {
-  try {
-    return JSON.parse(s);
-  } catch {
-    return {};
-  }
-}
-
-const TYPE_COLORS: Record<string, string> = {
-  task: "#f59e0b",
-  note: "#eab308",
-  journal: "#a78bfa",
-  habit: "#10b981",
-  event: "#06b6d4",
-  finance: "#10b981",
-  contact: "#06b6d4",
-  idea: "#ec4899",
-  goal: "#f43f5e",
-  document: "#71717a",
-  bookmark: "#3b82f6",
-  milestone: "#f59e0b",
-  routine: "#eab308",
-  symptom: "#f43f5e",
-  medication: "#f43f5e",
-  affirmation: "#a78bfa",
-  vision: "#a78bfa",
-};
+});

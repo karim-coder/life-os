@@ -20,7 +20,16 @@ model User {
   totpVerified Boolean   @default(false)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+
+  items        Item[]
+  projects     Project[]
+  reviews      Review[]
+  tags         Tag[]
 }
+
+// Ownership: every Item, Project, Review and Tag belongs to one user. `userId`
+// is nullable only so that databases created before v2 can be upgraded in place.
+// Rows without an owner are never served; see scripts/claim-data.ts.
 
 // ─── Life Domains ────────────────────────────────────────────────────────────
 // Eight domains: Mind & Soul, Time & Action, Health & Body, Wealth & Career,
@@ -45,6 +54,8 @@ model Domain {
 // Type-specific data lives in a JSON `metadata` string.
 model Item {
   id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   type        String   // task | note | journal | habit | event | finance | contact | idea | goal | document | bookmark | milestone | routine | symptom | medication | affirmation | vision
   title       String
   content     String?  // markdown / rich text body
@@ -74,6 +85,8 @@ model Item {
   habitLogs   HabitLog[]
   reminders   Reminder[]
 
+  @@index([userId, status])
+  @@index([userId, type])
   @@index([type])
   @@index([status])
   @@index([domainId])
@@ -86,6 +99,8 @@ model Item {
 // A container that aggregates related items into a unified dashboard.
 model Project {
   id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   name        String
   description String?
   color       String   @default("#71717a")
@@ -102,6 +117,7 @@ model Project {
 
   items       Item[]
 
+  @@index([userId, status])
   @@index([status])
   @@index([domainId])
 }
@@ -126,10 +142,14 @@ model Link {
 // ─── Tags ────────────────────────────────────────────────────────────────────
 model Tag {
   id        String   @id @default(cuid())
-  name      String   @unique
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   // unique per user, enforced in lib/ownership.ts
   color     String   @default("#71717a")
   items     TagOnItem[]
   createdAt DateTime @default(now())
+
+  @@index([userId, name])
 }
 
 model TagOnItem {
@@ -159,6 +179,8 @@ model HabitLog {
 // ─── Reviews & Reflections ───────────────────────────────────────────────────
 model Review {
   id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   type       String   // daily | weekly | monthly
   date       DateTime
   status     String   @default("completed") // pending | in_progress | completed
@@ -179,6 +201,7 @@ model Review {
 
   items      ReviewItem[]
 
+  @@index([userId, date])
   @@index([type, date])
 }
 

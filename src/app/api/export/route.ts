@@ -1,12 +1,15 @@
 import { db } from "@/lib/db";
 import { ok, bad } from "@/lib/api";
-import type { NextRequest } from "next/server";
+import { withUser } from "@/lib/route";
+import { toICS, toMarkdown } from "@/lib/export-formats";
 
 export const dynamic = "force-dynamic";
 
 function csvEscape(v: any): string {
   if (v == null) return "";
-  const s = String(v);
+  let s = String(v);
+  // Stop spreadsheets from running a cell that starts like a formula.
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   if (s.includes(",") || s.includes('"') || s.includes("\n")) {
     return `"${s.replace(/"/g, '""')}"`;
   }
@@ -19,14 +22,14 @@ function toCSV(rows: (string | number)[][], headers: string[]): string {
   return lines.join("\n");
 }
 
-// GET /api/export?type=finance|reviews|items
-export async function GET(req: NextRequest) {
+// GET /api/export?type=finance|reviews|items|calendar|markdown
+export const GET = withUser(async (req, { userId }) => {
   const sp = req.nextUrl.searchParams;
   const type = sp.get("type") || "finance";
 
   if (type === "finance") {
     const items = await db.item.findMany({
-      where: { type: "finance" },
+      where: { userId, type: "finance" },
       orderBy: { dueDate: "asc" },
       include: { domain: true, project: { select: { name: true } } },
     });
@@ -53,7 +56,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (type === "reviews") {
-    const reviews = await db.review.findMany({ orderBy: { date: "desc" } });
+    const reviews = await db.review.findMany({ where: { userId }, orderBy: { date: "desc" } });
     const rows = reviews.map((r) => [
       r.type,
       new Date(r.date).toISOString().slice(0, 10),
@@ -77,9 +80,9 @@ export async function GET(req: NextRequest) {
 
   if (type === "items") {
     const items = await db.item.findMany({
+      where: { userId },
       orderBy: { createdAt: "desc" },
       include: { domain: true, project: { select: { name: true } } },
-      take: 1000,
     });
     const rows = items.map((it) => [
       it.type,
@@ -90,7 +93,7 @@ export async function GET(req: NextRequest) {
       it.project?.name || "",
       it.dueDate ? new Date(it.dueDate).toISOString().slice(0, 10) : "",
       it.completedAt ? new Date(it.completedAt).toISOString().slice(0, 10) : "",
-      (it.content || "").replace(/\n/g, " ").slice(0, 200),
+      it.content || "",
     ]);
     const csv = toCSV(rows, ["Type", "Title", "Status", "Priority", "Domain", "Project", "DueDate", "CompletedDate", "Content"]);
     return new Response(csv, {
@@ -101,8 +104,29 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  return bad("Unknown export type. Use finance, reviews, or items.");
-}
+  if (type === "calendar" || type === "markdown") {
+    const items = await db.item.findMany({
+      where: { userId, status: { not: "archived" } },
+      orderBy: { createdAt: "asc" },
+      include: {
+        domain: true,
+        project: { select: { name: true } },
+        tags: { include: { tag: true } },
+        linksFrom: { include: { to: { select: { title: true } } } },
+      },
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    const [body, mime, ext] = type === "calendar" ? [toICS(items), "text/calendar", "ics"] : [toMarkdown(items), "text/markdown", "md"];
+    return new Response(body, {
+      headers: {
+        "Content-Type": `${mime}; charset=utf-8`,
+        "Content-Disposition": `attachment; filename="lifeos-${type}-${stamp}.${ext}"`,
+      },
+    });
+  }
+
+  return bad("Unknown export type");
+});
 
 function safeParse(s: string) {
   try {

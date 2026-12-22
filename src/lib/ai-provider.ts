@@ -1,8 +1,6 @@
 // AI Provider abstraction — supports z-ai-sdk, OpenAI-compatible, and custom endpoints
 import ZAI from "z-ai-web-dev-sdk";
 import { db } from "@/lib/db";
-import { getUserFromRequest } from "./auth-utils";
-import type { NextRequest } from "next/server";
 
 export interface AIPrefs {
   aiEnabled: boolean;
@@ -20,14 +18,31 @@ const DEFAULT_PREFS: AIPrefs = {
   aiModel: "",
 };
 
-export async function getAIPrefs(req: NextRequest): Promise<AIPrefs> {
-  const session = await getUserFromRequest(req);
-  if (!session) return DEFAULT_PREFS;
-
-  const setting = await db.setting.findUnique({ where: { id: `prefs-${session.userId}` } });
+export async function getAIPrefs(userId: string): Promise<AIPrefs> {
+  const setting = await db.setting.findUnique({ where: { id: `prefs-${userId}` } });
   if (!setting) return DEFAULT_PREFS;
 
   return { ...DEFAULT_PREFS, ...JSON.parse(setting.value) };
+}
+
+/**
+ * On a shared host, users must not be able to point the server at its own
+ * network. Self-hosters keep local endpoints such as Ollama and LM Studio.
+ */
+export function assertAllowedBaseUrl(raw: string) {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("The AI base URL is not a valid URL");
+  }
+  if (!["http:", "https:"].includes(url.protocol)) throw new Error("The AI base URL must use http or https");
+  if (!process.env.VERCEL) return;
+  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const isIp = /^[\d.]+$/.test(host) || host.includes(":");
+  if (url.protocol !== "https:" || isIp || !host.includes(".") || /\.(local|internal|localhost)$/.test(host)) {
+    throw new Error("This server only allows public https AI endpoints");
+  }
 }
 
 export async function aiChatCompletion(
@@ -57,8 +72,11 @@ export async function aiChatCompletion(
       headers["Authorization"] = `Bearer ${prefs.aiApiKey}`;
     }
 
-    const res = await fetch(`${baseUrl}/chat/completions`, {
+    assertAllowedBaseUrl(baseUrl);
+    const res = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
       method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(45_000),
       headers,
       body: JSON.stringify({
         model,
@@ -68,8 +86,8 @@ export async function aiChatCompletion(
     });
 
     if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`AI API error (${res.status}): ${err.slice(0, 200)}`);
+      console.error("AI provider error", res.status);
+      throw new Error(`The AI provider returned an error (${res.status}). Check your key, base URL and model.`);
     }
 
     const data = await res.json();

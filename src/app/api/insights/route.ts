@@ -1,134 +1,110 @@
 import { db } from "@/lib/db";
-import { ok } from "@/lib/api";
+import { ok, parseListMeta, parseMeta } from "@/lib/api";
+import { withUser } from "@/lib/route";
+import { currentStreak, dayStart, habitDay, localDay, shiftDay, tzOffset } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/insights — aggregated data for the Insights view
-export async function GET() {
-  const now = new Date();
-  const thirtyDaysAgo = new Date(now);
-  thirtyDaysAgo.setDate(now.getDate() - 30);
-  thirtyDaysAgo.setHours(0, 0, 0, 0);
+/** What a recurring amount costs per month, so weekly and yearly items compare. */
+const PER_MONTH: Record<string, number> = { weekly: 52 / 12, monthly: 1, yearly: 1 / 12 };
 
-  const [reviews, habits, finances, items, projects] = await Promise.all([
-    db.review.findMany({
-      where: { date: { gte: thirtyDaysAgo } },
-      orderBy: { date: "asc" },
-    }),
+// GET /api/insights — aggregated data for the Insights view
+export const GET = withUser(async (req, { userId }) => {
+  const tz = tzOffset(req);
+  const now = new Date();
+  const today = localDay(now, tz);
+  const since = dayStart(shiftDay(today, -29), tz);
+
+  const [reviews, habits, financeRows, items, projects] = await Promise.all([
+    db.review.findMany({ where: { userId, date: { gte: since } }, orderBy: { date: "asc" } }),
     db.item.findMany({
-      where: { type: "habit", status: "active" },
-      include: { habitLogs: { where: { date: { gte: thirtyDaysAgo } }, orderBy: { date: "asc" } } },
+      where: { userId, type: "habit", status: "active" },
+      include: { habitLogs: { orderBy: { date: "desc" }, take: 400, select: { date: true } } },
     }),
+    db.item.findMany({ where: { userId, type: "finance", status: "active" } }),
     db.item.findMany({
-      where: { type: "finance", status: "active" },
+      where: { userId, OR: [{ createdAt: { gte: since } }, { completedAt: { gte: since } }] },
+      select: { createdAt: true, completedAt: true },
     }),
-    db.item.findMany({
-      where: { createdAt: { gte: thirtyDaysAgo } },
-      select: { id: true, type: true, status: true, createdAt: true, completedAt: true },
+    db.project.findMany({
+      where: { userId, status: "active" },
+      include: { items: { where: { type: "task" }, select: { status: true, dueDate: true } } },
     }),
-    db.project.findMany({ where: { status: "active" } }),
   ]);
 
-  // mood trend (last 30 days)
-  const moodTrend = reviews.map((r) => ({
-    date: new Date(r.date).toISOString().slice(0, 10),
-    mood: r.mood || 0,
-    energy: r.energy || 0,
-    type: r.type,
-  }));
+  const moodTrend = reviews
+    .filter((r) => r.mood || r.energy)
+    .map((r) => ({ date: localDay(r.date, tz), mood: r.mood, energy: r.energy, type: r.type }));
 
-  // habit consistency matrix (last 14 days)
-  const fourteenDaysAgo = new Date(now);
-  fourteenDaysAgo.setDate(now.getDate() - 13);
-  fourteenDaysAgo.setHours(0, 0, 0, 0);
+  const lastFourteen = Array.from({ length: 14 }, (_, i) => shiftDay(today, i - 13));
   const habitMatrix = habits.map((h) => {
-    const meta = h.metadata ? safeParse(h.metadata) : {};
-    const logSet = new Set(
-      h.habitLogs.filter((l) => l.date >= fourteenDaysAgo).map((l) => new Date(l.date).toISOString().slice(0, 10)),
-    );
-    const days: { date: string; done: boolean }[] = [];
-    for (let i = 13; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(d.getDate() - i);
-      d.setHours(0, 0, 0, 0);
-      days.push({ date: d.toISOString().slice(0, 10), done: logSet.has(d.toISOString().slice(0, 10)) });
-    }
+    const meta = parseMeta(h).metadata ?? {};
+    const logged = h.habitLogs.map((l) => habitDay(l.date));
+    const done = new Set(logged);
+    const days = lastFourteen.map((date) => ({ date, done: done.has(date) }));
     return {
       id: h.id,
       title: h.title,
       target: meta.target,
       unit: meta.unit,
-      streak: meta.streak || 0,
+      streak: currentStreak(logged, today, meta.cadence),
       consistency: Math.round((days.filter((d) => d.done).length / 14) * 100),
       days,
     };
   });
 
-  // finance summary
-  const financeItems = finances.map((f) => ({ ...f, metadata: f.metadata ? safeParse(f.metadata) : {} }));
-  const income = financeItems.filter((f) => f.metadata?.kind === "income").reduce((s, f) => s + (f.metadata?.amount || 0), 0);
-  const expenses = financeItems.filter((f) => f.metadata?.kind === "expense").reduce((s, f) => s + (f.metadata?.amount || 0), 0);
-  const subscriptions = financeItems
-    .filter((f) => f.metadata?.recurring && f.metadata?.recurring !== "one-time")
-    .reduce((s, f) => s + (f.metadata?.amount || 0), 0);
-  const savingsGoals = financeItems
-    .filter((f) => f.metadata?.kind === "goal")
-    .map((f) => ({ title: f.title, target: f.metadata?.amount || 0, current: f.metadata?.current || 0 }));
+  const finances = parseListMeta(financeRows);
+  const amount = (f: any) => Number(f.metadata?.amount) || 0;
+  const monthly = (f: any) => amount(f) * (PER_MONTH[f.metadata?.recurring] ?? 1);
+  const total = (kind: string) =>
+    Math.round(finances.filter((f) => f.metadata?.kind === kind).reduce((s, f) => s + monthly(f), 0));
+  const income = total("income");
+  const expenses = total("expense");
+  const subscriptions = finances.filter((f) => f.metadata?.kind === "expense" && PER_MONTH[f.metadata?.recurring]);
 
-  // items created / completed over 30 days (by day)
-  const dailyActivity: { date: string; created: number; completed: number }[] = [];
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    d.setHours(0, 0, 0, 0);
-    const key = d.toISOString().slice(0, 10);
-    const next = new Date(d);
-    next.setDate(d.getDate() + 1);
-    dailyActivity.push({
-      date: key,
-      created: items.filter((it) => new Date(it.createdAt) >= d && new Date(it.createdAt) < next).length,
-      completed: items.filter((it) => it.completedAt && new Date(it.completedAt) >= d && new Date(it.completedAt) < next).length,
-    });
+  const created = new Map<string, number>();
+  const completed = new Map<string, number>();
+  const bump = (m: Map<string, number>, d: Date | null) => {
+    if (d) m.set(localDay(d, tz), (m.get(localDay(d, tz)) || 0) + 1);
+  };
+  for (const it of items) {
+    bump(created, it.createdAt);
+    bump(completed, it.completedAt);
   }
+  const dailyActivity = Array.from({ length: 30 }, (_, i) => {
+    const date = shiftDay(today, i - 29);
+    return { date, created: created.get(date) || 0, completed: completed.get(date) || 0 };
+  });
 
-  // project health
-  const projectHealth = await Promise.all(
-    projects.map(async (p) => {
-      const pItems = await db.item.findMany({
-        where: { projectId: p.id, type: "task" },
-        select: { status: true, dueDate: true },
-      });
-      const done = pItems.filter((i) => i.status === "done").length;
-      const total = pItems.length;
-      const overdue = pItems.filter((i) => i.dueDate && new Date(i.dueDate) < now && i.status !== "done").length;
-      return {
-        id: p.id,
-        name: p.name,
-        color: p.color,
-        icon: p.icon,
-        progress: total > 0 ? Math.round((done / total) * 100) : p.progress,
-        done,
-        total,
-        overdue,
-        targetDate: p.targetDate,
-      };
-    }),
-  );
+  const projectHealth = projects.map(({ items: tasks, ...p }) => {
+    const done = tasks.filter((t) => t.status === "done").length;
+    return {
+      id: p.id,
+      name: p.name,
+      color: p.color,
+      icon: p.icon,
+      progress: tasks.length ? Math.round((done / tasks.length) * 100) : p.progress,
+      done,
+      total: tasks.length,
+      overdue: tasks.filter((t) => t.dueDate && t.dueDate < now && t.status !== "done").length,
+      targetDate: p.targetDate,
+    };
+  });
 
   return ok({
     moodTrend,
     habitMatrix,
-    finance: { income, expenses, net: income - expenses, subscriptions, savingsGoals },
+    finance: {
+      income,
+      expenses,
+      net: income - expenses,
+      subscriptions: Math.round(subscriptions.reduce((s, f) => s + monthly(f), 0)),
+      savingsGoals: finances
+        .filter((f) => f.metadata?.kind === "goal")
+        .map((f) => ({ title: f.title, target: amount(f), current: Number(f.metadata?.current) || 0 })),
+    },
     dailyActivity,
     projectHealth,
     reviewCount: reviews.length,
   });
-}
-
-function safeParse(s: string) {
-  try {
-    return JSON.parse(s);
-  } catch {
-    return {};
-  }
-}
+});

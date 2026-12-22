@@ -22,14 +22,58 @@ export const qk = {
 
 async function jfetch<T>(url: string, opts?: RequestInit): Promise<T> {
   const res = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(opts?.headers || {}) },
     ...opts,
+    headers: {
+      "Content-Type": "application/json",
+      // The server works out "today" from this.
+      "x-tz-offset": String(new Date().getTimezoneOffset()),
+      ...(opts?.headers || {}),
+    },
   });
+  const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const txt = await res.text().catch(() => "");
-    throw new Error(txt || res.statusText);
+    if (res.status === 401 && !url.startsWith("/api/auth/")) window.location.href = "/login";
+    throw new Error(data?.error || "Could not reach the server. Try again.");
   }
-  return res.json() as Promise<T>;
+  return data as T;
+}
+
+/** One-off request with the same headers and error handling as the hooks. */
+export function api(url: string, method = "GET", body?: unknown) {
+  return jfetch<any>(url, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+}
+
+/** Anything that shows items, counts or dates is stale after a write. */
+function useRefresh() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ predicate: (q) => !["session", "domains"].includes(String(q.queryKey[0])) });
+}
+
+// ── Session ──
+export interface Session {
+  authenticated: boolean;
+  email?: string;
+  name?: string | null;
+  isDemo?: boolean;
+  twoFactor?: boolean;
+  server: { demo: boolean; registration: boolean };
+}
+export function useSession() {
+  return useQuery({ queryKey: ["session"], queryFn: () => jfetch<Session>("/api/auth/session"), staleTime: Infinity });
+}
+
+// ── Habits ──
+export interface Habit {
+  id: string;
+  title: string;
+  domainId: string | null;
+  metadata: any;
+  days: string[];
+  streak: number;
+  best: number;
+}
+export function useHabits() {
+  return useQuery({ queryKey: ["habits"], queryFn: () => jfetch<{ today: string; habits: Habit[] }>("/api/habits") });
 }
 
 // ── Items ──
@@ -50,46 +94,27 @@ export function useItem(id: string | null) {
 }
 
 export function useCreateItem() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (body: any) => jfetch<any>("/api/items", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["items"] });
-      qc.invalidateQueries({ queryKey: qk.inbox });
-      qc.invalidateQueries({ queryKey: qk.stats });
-      qc.invalidateQueries({ queryKey: ["project"] });
-      qc.invalidateQueries({ queryKey: qk.calendar() });
-    },
+    onSuccess: refresh,
   });
 }
 
 export function useUpdateItem() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, ...body }: any) =>
       jfetch<any>(`/api/items/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ["items"] });
-      qc.invalidateQueries({ queryKey: qk.item(vars.id) });
-      qc.invalidateQueries({ queryKey: qk.inbox });
-      qc.invalidateQueries({ queryKey: qk.stats });
-      qc.invalidateQueries({ queryKey: ["project"] });
-      qc.invalidateQueries({ queryKey: qk.calendar() });
-    },
+    onSuccess: refresh,
   });
 }
 
 export function useDeleteItem() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (id: string) => jfetch<any>(`/api/items/${id}`, { method: "DELETE" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["items"] });
-      qc.invalidateQueries({ queryKey: qk.inbox });
-      qc.invalidateQueries({ queryKey: qk.stats });
-      qc.invalidateQueries({ queryKey: ["project"] });
-      qc.invalidateQueries({ queryKey: qk.calendar() });
-    },
+    onSuccess: refresh,
   });
 }
 
@@ -99,13 +124,10 @@ export function useInbox() {
 }
 
 export function useQuickCapture() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (body: any) => jfetch<any>("/api/inbox", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: qk.inbox });
-      qc.invalidateQueries({ queryKey: qk.stats });
-    },
+    onSuccess: refresh,
   });
 }
 
@@ -123,30 +145,27 @@ export function useProject(id: string | null) {
 }
 
 export function useCreateProject() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (body: any) => jfetch<any>("/api/projects", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects }),
+    onSuccess: refresh,
   });
 }
 
 export function useUpdateProject() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, ...body }: any) =>
       jfetch<any>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: qk.projects });
-      qc.invalidateQueries({ queryKey: qk.project(vars.id) });
-    },
+    onSuccess: refresh,
   });
 }
 
 export function useDeleteProject() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (id: string) => jfetch<any>(`/api/projects/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.projects }),
+    onSuccess: refresh,
   });
 }
 
@@ -163,30 +182,27 @@ export function useReviews(type?: string) {
 }
 
 export function useCreateReview() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (body: any) => jfetch<any>("/api/reviews", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["reviews"] });
-      qc.invalidateQueries({ queryKey: qk.stats });
-    },
+    onSuccess: refresh,
   });
 }
 
 export function useUpdateReview() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, ...body }: any) =>
       jfetch<any>(`/api/reviews/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["reviews"] }),
+    onSuccess: refresh,
   });
 }
 
 export function useDeleteReview() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: (id: string) => jfetch<any>(`/api/reviews/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["reviews"] }),
+    onSuccess: refresh,
   });
 }
 
@@ -233,15 +249,10 @@ export function useOnThisDay() {
 
 // ── Scheduler ──
 export function useRunScheduler() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: () => jfetch<any>("/api/scheduler", { method: "POST" }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["items"] });
-      qc.invalidateQueries({ queryKey: qk.stats });
-      qc.invalidateQueries({ queryKey: qk.calendar() });
-      qc.invalidateQueries({ queryKey: qk.insights });
-    },
+    onSuccess: refresh,
   });
 }
 
@@ -256,38 +267,29 @@ export function useSearch(q: string) {
 
 // ── Habit logs ──
 export function useToggleHabit() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
-    mutationFn: ({ id, date, value }: { id: string; date?: string; value?: number }) =>
-      jfetch<any>(`/api/items/${id}/habit-logs`, { method: "POST", body: JSON.stringify({ date, value }) }),
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: qk.item(vars.id) });
-      qc.invalidateQueries({ queryKey: qk.habitLogs(vars.id) });
-      qc.invalidateQueries({ queryKey: qk.stats });
-      qc.invalidateQueries({ queryKey: ["items"] });
-    },
+    mutationFn: ({ id, ...body }: { id: string; date?: string; value?: number; done?: boolean }) =>
+      jfetch<any>(`/api/items/${id}/habit-logs`, { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: refresh,
   });
 }
 
 // ── Links ──
 export function useCreateLink() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ fromId, ...body }: any) =>
       jfetch<any>(`/api/items/${fromId}/links`, { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: qk.item(vars.fromId) });
-    },
+    onSuccess: refresh,
   });
 }
 
 export function useDeleteLink() {
-  const qc = useQueryClient();
+  const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ fromId, toId, type }: { fromId: string; toId: string; type?: string }) =>
       jfetch<any>(`/api/items/${fromId}/links?toId=${toId}&type=${type || "related"}`, { method: "DELETE" }),
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: qk.item(vars.fromId) });
-    },
+    onSuccess: refresh,
   });
 }

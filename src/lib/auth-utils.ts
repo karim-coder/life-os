@@ -6,10 +6,6 @@ export {
   generateOTPAuthURL,
   hashPassword,
   verifyPassword,
-  createSession,
-  verifySession,
-  getUserFromRequest,
-  type SessionData,
 } from "./auth";
-
-export { ok, bad, parseBody } from "./api";
+export { createSession, readSession, sessionCookie, type SessionData } from "./session";
+export { ok, bad, notFound, parseBody } from "./api";

@@ -1,10 +1,12 @@
 import { db } from "@/lib/db";
-import { ok, bad, parseBody, getUserFromRequest } from "@/lib/auth-utils";
-import type { NextRequest } from "next/server";
+import { ok, parseBody } from "@/lib/api";
+import { denyDemo } from "@/lib/demo";
+import { withUser } from "@/lib/route";
+import { InputError } from "@/lib/validate";
+import { assertAllowedBaseUrl } from "@/lib/ai-provider";
 
 export const dynamic = "force-dynamic";
 
-// Default preferences
 const DEFAULT_PREFS = {
   aiEnabled: true,
   aiSmartInbox: true,
@@ -12,43 +14,42 @@ const DEFAULT_PREFS = {
   aiApiKey: "",
   aiBaseUrl: "",
   aiModel: "",
-  qrLoginEnabled: true,
-  notificationsEnabled: false,
 };
+type Prefs = typeof DEFAULT_PREFS;
+
+async function load(userId: string): Promise<Prefs> {
+  const row = await db.setting.findUnique({ where: { id: `prefs-${userId}` } });
+  return { ...DEFAULT_PREFS, ...(row ? JSON.parse(row.value) : {}) };
+}
+
+// The API key is write-only: clients learn whether one is saved, never its value.
+function publicPrefs({ aiApiKey, ...rest }: Prefs) {
+  return { ...rest, hasApiKey: !!aiApiKey };
+}
 
 // GET /api/preferences
-export async function GET(req: NextRequest) {
-  const session = await getUserFromRequest(req);
-  if (!session) return bad("Unauthorized", 401);
-
-  const setting = await db.setting.findUnique({ where: { id: `prefs-${session.userId}` } });
-  const prefs = setting ? { ...DEFAULT_PREFS, ...JSON.parse(setting.value) } : DEFAULT_PREFS;
-
-  // Don't return the API key
-  const { aiApiKey, ...safePrefs } = prefs;
-  return ok({ ...safePrefs, hasApiKey: !!aiApiKey });
-}
+export const GET = withUser(async (_req, { userId }) => ok(publicPrefs(await load(userId))));
 
 // PATCH /api/preferences
-export async function PATCH(req: NextRequest) {
-  const session = await getUserFromRequest(req);
-  if (!session) return bad("Unauthorized", 401);
-
+export const PATCH = withUser(async (req, { user }) => {
+  denyDemo(user);
   const body = await parseBody(req);
-
-  const existing = await db.setting.findUnique({ where: { id: `prefs-${session.userId}` } });
-  const current = existing ? JSON.parse(existing.value) : DEFAULT_PREFS;
-
-  // Merge — don't overwrite apiKey with empty string
-  const merged = { ...current, ...body };
-  if (body.aiApiKey === "") delete merged.aiApiKey; // keep existing if empty
-
-  await db.setting.upsert({
-    where: { id: `prefs-${session.userId}` },
-    update: { value: JSON.stringify(merged) },
-    create: { id: `prefs-${session.userId}`, value: JSON.stringify(merged) },
-  });
-
-  const { aiApiKey, ...safePrefs } = merged;
-  return ok({ ...safePrefs, hasApiKey: !!aiApiKey });
-}
+  const prefs: any = await load(user.id);
+  for (const k of Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]) {
+    if (body[k] === undefined) continue;
+    if (typeof body[k] !== typeof DEFAULT_PREFS[k] || String(body[k]).length > 500) throw new InputError(`Invalid ${k}`);
+    prefs[k] = body[k];
+  }
+  if (!["z-ai-sdk", "openai-compatible", "custom"].includes(prefs.aiProvider)) throw new InputError("Unknown AI provider");
+  if (body.aiBaseUrl) {
+    try {
+      assertAllowedBaseUrl(body.aiBaseUrl);
+    } catch (e: any) {
+      throw new InputError(e.message);
+    }
+  }
+  const id = `prefs-${user.id}`;
+  const value = JSON.stringify(prefs);
+  await db.setting.upsert({ where: { id }, update: { value }, create: { id, value } });
+  return ok(publicPrefs(prefs));
+});

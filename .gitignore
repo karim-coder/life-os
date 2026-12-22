@@ -48,3 +48,6 @@ qa-*.png
 before-*.png
 after-*.png
 screenshot-*.png
+
+# TypeScript
+*.tsbuildinfo

@@ -1,27 +1,16 @@
 import { db } from "@/lib/db";
-import { ok, parseBody } from "@/lib/api";
-import type { NextRequest } from "next/server";
+import { ok, notFound, parseBody } from "@/lib/api";
+import { withUser } from "@/lib/route";
+import { reviewFields } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
-export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const body = await parseBody(req);
-  const { priorities, ...rest } = body;
-  const review = await db.review.update({
-    where: { id },
-    data: {
-      ...rest,
-      ...(priorities !== undefined
-        ? { priorities: typeof priorities === "string" ? priorities : JSON.stringify(priorities) }
-        : {}),
-    },
-  });
-  return ok(review);
-}
+export const PATCH = withUser(async (req, { userId, params }) => {
+  const data = reviewFields(await parseBody(req));
+  return ok(await db.review.update({ where: { id: params.id, userId }, data }));
+});
 
-export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  await db.review.delete({ where: { id } }).catch(() => {});
-  return ok({ deleted: true });
-}
+export const DELETE = withUser(async (_req, { userId, params }) => {
+  const { count } = await db.review.deleteMany({ where: { id: params.id, userId } });
+  return count ? ok({ deleted: true }) : notFound();
+});

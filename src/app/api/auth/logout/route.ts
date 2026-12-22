@@ -1,11 +1,10 @@
-import { ok } from "@/lib/auth-utils";
-import type { NextRequest } from "next/server";
+import { ok, sessionCookie } from "@/lib/auth-utils";
 
 export const dynamic = "force-dynamic";
 
 // POST /api/auth/logout
-export async function POST(_req: NextRequest) {
+export async function POST(req: Request) {
   const res = ok({ loggedOut: true });
-  res.headers.set("Set-Cookie", `lifeos-session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  res.headers.set("Set-Cookie", sessionCookie(req, "", 0));
   return res;
 }

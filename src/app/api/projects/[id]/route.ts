@@ -1,59 +1,53 @@
 import { db } from "@/lib/db";
-import { ok, notFound, parseBody, parseMeta } from "@/lib/api";
-import type { NextRequest } from "next/server";
+import { ok, notFound, parseBody, parseListMeta } from "@/lib/api";
+import { withUser } from "@/lib/route";
+import { projectFields } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/projects/[id] — unified dashboard
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const project = await db.project.findUnique({
-    where: { id },
-    include: { domain: true },
-  });
+export const GET = withUser(async (_req, { userId, params }) => {
+  const project = await db.project.findFirst({ where: { id: params.id, userId }, include: { domain: true } });
   if (!project) return notFound();
 
-  const items = await db.item.findMany({
-    where: { projectId: id },
-    include: { tags: { include: { tag: true } }, domain: true },
-  });
-
+  const items = parseListMeta(
+    await db.item.findMany({
+      where: { projectId: params.id, userId, status: { not: "archived" } },
+      include: { tags: { include: { tag: true } }, domain: true },
+    }),
+  );
   const byType: Record<string, any[]> = {};
-  for (const it of items) {
-    (byType[it.type] ||= []).push(parseMeta(it as any));
-  }
+  for (const it of items) (byType[it.type] ||= []).push(it);
 
-  const tasks = items.filter((i) => i.type === "task");
-  const finances = items.filter((i) => i.type === "finance").map((f) => parseMeta(f as any));
-  const income = finances.filter((f) => f.metadata?.kind === "income").reduce((s, f) => s + (f.metadata?.amount || 0), 0);
-  const expense = finances.filter((f) => f.metadata?.kind === "expense").reduce((s, f) => s + (f.metadata?.amount || 0), 0);
+  const tasks = byType.task || [];
+  const tasksDone = tasks.filter((t) => t.status === "done").length;
+  const sum = (kind: string) =>
+    (byType.finance || []).filter((f) => f.metadata?.kind === kind).reduce((s, f) => s + (Number(f.metadata?.amount) || 0), 0);
+  const income = sum("income");
+  const expense = sum("expense");
 
   return ok({
-    project,
-    items: items.map((i) => parseMeta(i as any)),
+    project: { ...project, progress: tasks.length ? Math.round((tasksDone / tasks.length) * 100) : project.progress },
+    items,
     byType,
     stats: {
       total: items.length,
-      tasksDone: tasks.filter((t) => t.status === "done").length,
+      tasksDone,
       tasksActive: tasks.filter((t) => t.status === "active").length,
       income,
       expense,
       net: income - expense,
     },
   });
-}
+});
 
-export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  const body = await parseBody(req);
-  const project = await db.project.update({ where: { id }, data: body, include: { domain: true } });
-  return ok(parseMeta(project as any));
-}
+export const PATCH = withUser(async (req, { userId, params }) => {
+  const data = projectFields(await parseBody(req));
+  return ok(await db.project.update({ where: { id: params.id, userId }, data, include: { domain: true } }));
+});
 
-export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const { id } = await ctx.params;
-  // unlink items first
-  await db.item.updateMany({ where: { projectId: id }, data: { projectId: null } });
-  await db.project.delete({ where: { id } }).catch(() => {});
-  return ok({ deleted: true });
-}
+// Items survive: their projectId is set to null by the relation.
+export const DELETE = withUser(async (_req, { userId, params }) => {
+  const { count } = await db.project.deleteMany({ where: { id: params.id, userId } });
+  return count ? ok({ deleted: true }) : notFound();
+});

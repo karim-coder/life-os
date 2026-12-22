@@ -1,443 +1,470 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useLifeOS } from "@/store/life-os";
+import { useEffect, useRef, useState } from "react";
+import QRCode from "qrcode";
+import { useTheme } from "next-themes";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, useSession } from "@/lib/hooks";
+import { notify } from "@/lib/toast";
 import { Icon } from "../icon";
 import { PageHeader, SectionCard } from "../layout";
+import { requestNotificationPermission, sendNotification } from "../notifications";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { motion } from "framer-motion";
-import { notify } from "@/lib/toast";
-import QRCode from "qrcode";
-import { useTheme } from "next-themes";
-import { requestNotificationPermission, sendNotification } from "../notifications";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+
+type Confirm = {
+  title: string;
+  description: string;
+  action: string;
+  password?: boolean;
+  run: (password: string) => Promise<void>;
+};
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+const download = (path: string) => {
+  const a = document.createElement("a");
+  a.href = path;
+  a.download = "";
+  a.click();
+};
 
 export function SettingsView() {
-  const { setView } = useLifeOS();
-  const { theme = "system", setTheme } = useTheme();
-  const [loading, setLoading] = useState(true);
-  const [prefs, setPrefs] = useState<any>(null);
+  const { data: session } = useSession();
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const isDemo = !!session?.isDemo;
 
-  // 2FA
-  const [twoFAEnabled, setTwoFAEnabled] = useState(false);
-  const [show2FASetup, setShow2FASetup] = useState(false);
-  const [qr2faUrl, setQr2faUrl] = useState("");
-  const [manualEntry, setManualEntry] = useState("");
-  const [verifyCode, setVerifyCode] = useState("");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-
-  // QR login from settings
-  const [qrDialogOpen, setQrDialogOpen] = useState(false);
-  const [qrLoginUrl, setQrLoginUrl] = useState("");
-  const [qrLoginToken, setQrLoginToken] = useState("");
-  const [qrLoading, setQrLoading] = useState(false);
-
-  useEffect(() => {
-    fetch("/api/auth/session").then(r => r.json()).then(d => setEmail(d.email || ""));
-    fetch("/api/preferences").then(r => r.json()).then(d => { setPrefs(d); setName(d.name || ""); setLoading(false); });
-    fetch("/api/auth/2fa-status").then(r => r.json()).then(d => { setTwoFAEnabled(d.enabled); setName(d.name || ""); });
-  }, []);
-
-  async function updatePrefs(patch: any) {
-    const res = await fetch("/api/preferences", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    const data = await res.json();
-    setPrefs(data);
-    notify.success("Settings saved");
-  }
-
-  async function toggle2FA(enabled: boolean) {
-    if (enabled) {
-      setShow2FASetup(true);
-      setLoading(true);
-      try {
-        const res = await fetch("/api/auth/setup-2fa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
-        const data = await res.json();
-        if (!res.ok) { notify.error(data.error); return; }
-        const qr = await QRCode.toDataURL(data.otpauthUrl, { width: 200, margin: 1, color: { dark: "#0f172a", light: "#ffffff" } });
-        setQr2faUrl(qr);
-        setManualEntry(data.manualEntry);
-      } catch { notify.error("Failed to set up 2FA"); }
-      finally { setLoading(false); }
-    } else {
-      const res = await fetch("/api/auth/disable-2fa", { method: "POST" });
-      if (res.ok) { setTwoFAEnabled(false); notify.success("2FA disabled"); }
-    }
-  }
-
-  async function confirm2FA() {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/setup-2fa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "confirm", token: verifyCode }) });
-      const data = await res.json();
-      if (!res.ok) { notify.error(data.error); return; }
-      setTwoFAEnabled(true); setShow2FASetup(false); setVerifyCode("");
-      notify.success("2FA enabled");
-    } catch { notify.error("Failed to verify"); }
-    finally { setLoading(false); }
-  }
-
-  function applyTheme(t: "light" | "dark" | "system") {
-    setTheme(t);
-    notify.success(`Theme: ${t}`);
-  }
-
-  async function startQrLogin() {
-    setQrLoading(true);
-    try {
-      const res = await fetch("/api/auth/qr-login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password: "" }), // password not needed — already authenticated
-      });
-      const data = await res.json();
-      if (!res.ok) { notify.error(data.error || "Failed"); return; }
-      const qr = await QRCode.toDataURL(data.qrUrl, { width: 280, margin: 1, color: { dark: "#0f172a", light: "#ffffff" } });
-      setQrLoginUrl(qr);
-      setQrLoginToken(data.token);
-      setQrDialogOpen(true);
-      pollQrStatus(data.token);
-    } catch { notify.error("Failed to generate QR"); }
-    finally { setQrLoading(false); }
-  }
-
-  async function pollQrStatus(token: string) {
-    const poll = async () => {
-      try {
-        const res = await fetch(`/api/auth/qr-login?token=${token}`);
-        const data = await res.json();
-        if (data.confirmed) {
-          setQrDialogOpen(false);
-          notify.success("Login confirmed on another device!");
-          return;
-        }
-        if (data.expired) {
-          notify.error("QR expired");
-          setQrDialogOpen(false);
-          return;
-        }
-      } catch {}
-      setTimeout(poll, 2000);
-    };
-    setTimeout(poll, 2000);
-  }
-
-  async function seedData() {
-    const res = await fetch("/api/seed", { method: "POST" });
-    const data = await res.json();
-    if (res.ok) { notify.success("Seed data created!"); setTimeout(() => window.location.reload(), 1500); }
-    else notify.error(data.error || "Seeding failed");
-  }
-
-  if (loading) return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading settings">
-      <PageHeader title="Settings" subtitle="Manage your account, security, AI, and preferences." icon="Settings" color="#71717a" />
-
-      {/* Profile section skeleton */}
-      <div className="space-y-3 rounded-2xl border border-border/60 bg-card/50 p-4">
-        <div className="h-5 w-20 skeleton rounded bg-muted/40" />
-        <div className="space-y-2">
-          <div className="h-4 w-12 skeleton rounded bg-muted/30" />
-          <div className="h-9 w-full skeleton rounded-md bg-muted/40" />
-        </div>
-        <div className="space-y-2">
-          <div className="h-4 w-12 skeleton rounded bg-muted/30" />
-          <div className="h-9 w-full skeleton rounded-md bg-muted/40" />
-        </div>
-        <div className="h-9 w-24 skeleton rounded-md bg-muted/40" />
+  if (!session) {
+    return (
+      <div className="space-y-6" aria-busy="true" aria-label="Loading settings">
+        <PageHeader title="Settings" />
+        {[0, 1, 2].map((i) => <div key={i} className="skeleton h-44 rounded-lg" />)}
       </div>
-
-      {/* Security section skeleton */}
-      <div className="space-y-3 rounded-2xl border border-border/60 bg-card/50 p-4">
-        <div className="h-5 w-20 skeleton rounded bg-muted/40" />
-        <div className="flex items-center justify-between rounded-xl border border-border/40 p-3">
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 skeleton rounded-lg bg-muted/40" />
-            <div className="space-y-1">
-              <div className="h-4 w-48 skeleton rounded bg-muted/40" />
-              <div className="h-3 w-32 skeleton rounded bg-muted/30" />
-            </div>
-          </div>
-          <div className="h-5 w-9 skeleton rounded-full bg-muted/40" />
-        </div>
-      </div>
-
-      {/* Appearance section skeleton */}
-      <div className="space-y-3 rounded-2xl border border-border/60 bg-card/50 p-4">
-        <div className="h-5 w-36 skeleton rounded bg-muted/40" />
-        <div className="space-y-2">
-          <div className="h-4 w-14 skeleton rounded bg-muted/30" />
-          <div className="h-9 w-full skeleton rounded-md bg-muted/40" />
-        </div>
-      </div>
-    </div>
-  );
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Settings" subtitle="Manage your account, security, AI, and preferences." icon="Settings" color="#71717a" />
-
-      {/* Profile */}
-      <SectionCard title="Profile" icon="User">
-        <div className="space-y-3">
-          <div>
-            <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">Name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9" />
-          </div>
-          <div>
-            <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">Email</Label>
-            <Input value={email} disabled className="h-9 bg-muted/50" />
-          </div>
-          <Button size="sm" onClick={async () => {
-            const res = await fetch("/api/auth/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
-            if (res.ok) notify.success("Profile updated");
-          }} className="gap-1.5"><Icon name="Save" className="h-3.5 w-3.5" /> Save profile</Button>
-        </div>
-      </SectionCard>
-
-      {/* Security */}
-      <SectionCard title="Security" icon="Shield">
-        <div className="space-y-4">
-          <ToggleRow icon="Smartphone" color="#10b981" title="Two-factor authentication" desc={twoFAEnabled ? "Enabled — requires code on login" : "Off — password only"} checked={twoFAEnabled} onChange={toggle2FA} />
-          {show2FASetup && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="overflow-hidden">
-              <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 p-4">
-                <h4 className="mb-3 text-sm font-semibold text-violet-600">Set up 2FA</h4>
-                {qr2faUrl && <div className="mb-3 flex justify-center"><img src={qr2faUrl} alt="2FA QR" className="rounded-lg border-2 border-border" width={180} height={180} /></div>}
-                <p className="mb-2 text-[11px] text-muted-foreground">Scan with Google Authenticator, Authy, etc.:</p>
-                <p className="mb-3 break-all rounded bg-muted/50 p-2 font-mono text-[10px]">{manualEntry}</p>
-                <div className="flex gap-2">
-                  <Input value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="000000" className="h-9 text-center text-lg font-bold tracking-widest" />
-                  <Button size="sm" onClick={confirm2FA} disabled={loading || verifyCode.length !== 6} className="gap-1.5">{loading ? <Icon name="Loader2" className="h-3.5 w-3.5 animate-spin" /> : "Confirm"}</Button>
-                  <Button size="sm" variant="ghost" onClick={() => { setShow2FASetup(false); setVerifyCode(""); }}>Cancel</Button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-          {/* Login on another device */}
-          <div className="flex items-center justify-between rounded-xl border border-border/40 p-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500/10 text-violet-500"><Icon name="QrCode" className="h-4 w-4" /></span>
-              <div><p className="text-sm font-medium">Login on another device</p><p className="text-[11px] text-muted-foreground">Generate a QR code to sign in on your phone</p></div>
-            </div>
-            <Button size="sm" variant="outline" onClick={startQrLogin} disabled={qrLoading} className="gap-1.5">
-              <Icon name={qrLoading ? "Loader2" : "QrCode"} className={`h-3.5 w-3.5 ${qrLoading ? "animate-spin" : ""}`} /> Generate QR
-            </Button>
-          </div>
-        </div>
-      </SectionCard>
-
-      {/* QR Login Dialog */}
-      <Dialog open={qrDialogOpen} onOpenChange={setQrDialogOpen}>
-        <DialogContent className="max-w-sm p-0">
-          <DialogHeader className="sr-only">
-            <DialogTitle>Login on another device</DialogTitle>
-            <DialogDescription>Scan this QR code on your phone.</DialogDescription>
-          </DialogHeader>
-          <div className="p-6 text-center">
-            <h3 className="mb-1 text-lg font-semibold">Login on another device</h3>
-            <p className="mb-4 text-xs text-muted-foreground">Open your phone's camera and scan this code</p>
-            {qrLoginUrl && <img src={qrLoginUrl} alt="Login QR Code" className="mx-auto rounded-xl border-2 border-border" width={240} height={240} />}
-            <div className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Icon name="Loader2" className="h-4 w-4 animate-spin" />
-              <span>Waiting for scan…</span>
-            </div>
-            <p className="mt-2 text-[10px] text-muted-foreground">Expires in 5 minutes</p>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* AI Features */}
-      <SectionCard title="AI Features" icon="Bot">
-        <div className="space-y-4">
-          <ToggleRow icon="Bot" color="#a78bfa" title="Enable AI features" desc="Master toggle for all AI-powered features" checked={prefs?.aiEnabled ?? true} onChange={(v) => updatePrefs({ aiEnabled: v })} />
-
-          {prefs?.aiEnabled && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-              <ToggleRow icon="Inbox" color="#f59e0b" title="Smart Inbox Processing" desc="AI suggests type, domain & project for inbox items" checked={prefs?.aiSmartInbox ?? true} onChange={(v) => updatePrefs({ aiSmartInbox: v })} />
-
-              <div>
-                <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">AI Provider</Label>
-                <Select value={prefs?.aiProvider || "z-ai-sdk"} onValueChange={(v) => updatePrefs({ aiProvider: v })}>
-                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="z-ai-sdk">Z.AI SDK (default, free)</SelectItem>
-                    <SelectItem value="openai-compatible">OpenAI-compatible (OpenAI, Groq, Together, etc.)</SelectItem>
-                    <SelectItem value="custom">Custom endpoint</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="mt-1 text-[10px] text-muted-foreground">
-                  {prefs?.aiProvider === "z-ai-sdk" && "Uses the built-in z-ai-web-dev-sdk. No configuration needed."}
-                  {prefs?.aiProvider === "openai-compatible" && "Works with any OpenAI-compatible API. Enter your API key and base URL below."}
-                  {prefs?.aiProvider === "custom" && "Enter a custom API endpoint, key, and model name."}
-                </p>
-              </div>
-
-              {(prefs?.aiProvider === "openai-compatible" || prefs?.aiProvider === "custom") && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3 rounded-lg border border-border/40 p-3">
-                  <div>
-                    <Label className="mb-1 block text-[11px] font-medium text-muted-foreground">API Key {prefs?.hasApiKey && "(saved)"}</Label>
-                    <Input type="password" placeholder={prefs?.hasApiKey ? "•••••••• (saved)" : "sk-..."} onChange={(e) => { if (e.target.value) updatePrefs({ aiApiKey: e.target.value }); }} className="h-9" />
-                  </div>
-                  <div>
-                    <Label className="mb-1 block text-[11px] font-medium text-muted-foreground">Base URL</Label>
-                    <Input value={prefs?.aiBaseUrl || ""} onChange={(e) => updatePrefs({ aiBaseUrl: e.target.value })} placeholder="https://api.openai.com/v1" className="h-9" />
-                  </div>
-                  <div>
-                    <Label className="mb-1 block text-[11px] font-medium text-muted-foreground">Model</Label>
-                    <Input value={prefs?.aiModel || ""} onChange={(e) => updatePrefs({ aiModel: e.target.value })} placeholder="gpt-4o-mini" className="h-9" />
-                  </div>
-                  <p className="text-[10px] text-muted-foreground">Works with: OpenAI, Groq, Together AI, Anyscale, Ollama, LM Studio, and any OpenAI-compatible API.</p>
-                </motion.div>
-              )}
-            </motion.div>
-          )}
-        </div>
-      </SectionCard>
-
-      {/* Appearance & Notifications */}
-      <SectionCard title="Appearance & Notifications" icon="Palette">
-        <div className="space-y-3">
-          <div>
-            <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">Theme</Label>
-            <Select value={theme} onValueChange={(v) => applyTheme(v as any)}>
-              <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="light">Light</SelectItem><SelectItem value="dark">Dark</SelectItem><SelectItem value="system">System</SelectItem></SelectContent>
-            </Select>
-          </div>
-          <div className="flex items-center justify-between rounded-xl border border-border/40 p-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600"><Icon name="Bell" className="h-4 w-4" /></span>
-              <div><p className="text-sm font-medium">Browser notifications</p><p className="text-[11px] text-muted-foreground">Overdue & due task alerts</p></div>
-            </div>
-            <Button size="sm" variant="outline" onClick={async () => { const g = await requestNotificationPermission(); if (g) { notify.success("Notifications enabled"); sendNotification("Life OS", "Enabled!"); } else notify.error("Permission denied"); }}>Enable</Button>
-          </div>
-        </div>
-      </SectionCard>
-
-      {/* Database */}
-      <SectionCard title="Database" icon="Database">
-        <div className="space-y-3">
-          <div className="flex items-center gap-2 rounded-lg border border-border/40 p-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600"><Icon name="HardDrive" className="h-4 w-4" /></span>
-            <div className="flex-1">
-              <p className="text-sm font-medium">SQLite (local file)</p>
-              <p className="text-[11px] text-muted-foreground">Current database — stored at <code className="rounded bg-muted px-1 text-[10px]">db/custom.db</code></p>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-border/40 p-3">
-            <p className="mb-2 text-xs font-medium">Want to use a cloud database?</p>
-            <p className="text-[11px] text-muted-foreground">Life OS supports any PostgreSQL database. To switch:</p>
-            <ol className="mt-1.5 space-y-1 text-[11px] text-muted-foreground">
-              <li>1. Create a free database on <a href="https://neon.tech" target="_blank" className="text-blue-500 hover:underline">Neon</a> or <a href="https://supabase.com" target="_blank" className="text-blue-500 hover:underline">Supabase</a></li>
-              <li>2. Set <code className="rounded bg-muted px-1">DATABASE_URL</code> in your <code className="rounded bg-muted px-1">.env</code> file</li>
-              <li>3. Change Prisma provider from <code className="rounded bg-muted px-1">sqlite</code> to <code className="rounded bg-muted px-1">postgresql</code></li>
-              <li>4. Run <code className="rounded bg-muted px-1">bun run db:push</code></li>
-            </ol>
-            <p className="mt-2 text-[10px] text-muted-foreground">PostgreSQL connection string format: <code className="rounded bg-muted px-1">postgresql://user:pass@host/dbname</code></p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={seedData}>
-              <Icon name="Sprout" className="h-3.5 w-3.5" /> Seed test data
-            </Button>
-
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1.5 text-rose-500 hover:bg-rose-500/10 hover:text-rose-600">
-                <Icon name="Trash2" className="h-3.5 w-3.5" /> Reset database
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Reset all data?</AlertDialogTitle>
-                <AlertDialogDescription>This will permanently delete ALL items, projects, domains, reviews, and tags. Your user account will be preserved. This cannot be undone. Consider downloading a backup first.</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={async () => {
-                  const res = await fetch("/api/reset-db", { method: "POST" });
-                  const data = await res.json();
-                  if (res.ok) { notify.success("Database reset. Reloading…"); setTimeout(() => window.location.reload(), 1500); }
-                  else notify.error(data.error || "Reset failed");
-                }} className="bg-rose-500 hover:bg-rose-600">Reset everything</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-          </div>
-        </div>
-      </SectionCard>
-      <SectionCard title="Data & Backup" icon="Archive">
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => window.open("/api/export?type=items", "_blank")}><Icon name="Download" className="h-3.5 w-3.5" /> Export CSV</Button>
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={async () => {
-            const res = await fetch("/api/backup"); const data = await res.json();
-            const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob); const a = document.createElement("a");
-            a.href = url; a.download = `lifeos-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click();
-            URL.revokeObjectURL(url); notify.success("Backup downloaded");
-          }}><Icon name="Download" className="h-3.5 w-3.5" /> Full backup (JSON)</Button>
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => {
-            const input = document.createElement("input"); input.type = "file"; input.accept = ".json";
-            input.onchange = async (e) => {
-              const file = (e.target as HTMLInputElement).files?.[0]; if (!file) return;
-              const text = await file.text();
-              try {
-                const data = JSON.parse(text);
-                const res = await fetch("/api/backup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-                if (res.ok) { notify.success("Backup restored"); setTimeout(() => window.location.reload(), 1000); }
-                else notify.error("Restore failed");
-              } catch { notify.error("Invalid file"); }
-            };
-            input.click();
-          }}><Icon name="Upload" className="h-3.5 w-3.5" /> Restore backup</Button>
-        </div>
-      </SectionCard>
-
-      {/* Account */}
-      <SectionCard title="Account" icon="UserCog">
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">Sign out of your account</p>
-          <Button variant="outline" size="sm" className="gap-1.5 text-rose-500 hover:bg-rose-500/10 hover:text-rose-600" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.href = "/login"; }}>
-            <Icon name="LogOut" className="h-3.5 w-3.5" /> Sign out
-          </Button>
-        </div>
-      </SectionCard>
+    <div className="max-w-3xl space-y-6">
+      <PageHeader title="Settings" subtitle={session.email} />
+      {isDemo && (
+        <p className="rounded-lg border border-border bg-muted p-4 text-sm">
+          You&apos;re in the shared demo. Change anything you like in the app; the sample data is rebuilt every day.
+          Account settings are switched off here.
+        </p>
+      )}
+      <Profile name={session.name || ""} email={session.email!} disabled={isDemo} />
+      <Security enabled={!!session.twoFactor} disabled={isDemo} ask={setConfirm} />
+      <Appearance />
+      <AiSettings disabled={isDemo} />
+      <Data disabled={isDemo} ask={setConfirm} />
+      <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
 }
 
-function ToggleRow({ icon, color, title, desc, checked, onChange }: { icon: string; color: string; title: string; desc: string; checked: boolean; onChange: (v: boolean) => void }) {
+function Row({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between rounded-xl border border-border/40 p-3">
-      <div className="flex items-center gap-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ background: `${color}1a`, color }}><Icon name={icon} className="h-4 w-4" /></span>
-        <div><p className="text-sm font-medium">{title}</p><p className="text-[11px] text-muted-foreground">{desc}</p></div>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-3 first:border-t-0 first:pt-0 last:pb-0">
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="text-sm font-medium">{title}</p>
+        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
       </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
     </div>
+  );
+}
+
+function Field({ id, label, ...props }: { id: string; label: string } & React.ComponentProps<typeof Input>) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} {...props} />
+    </div>
+  );
+}
+
+function Profile({ name: saved, email, disabled }: { name: string; email: string; disabled: boolean }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState(saved);
+  return (
+    <SectionCard title="Profile">
+      <form
+        className="space-y-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await api("/api/auth/profile", "PATCH", { name });
+            await qc.invalidateQueries({ queryKey: ["session"] });
+            notify.success("Name saved");
+          } catch (err) {
+            notify.error(errorText(err));
+          }
+        }}
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="name" label="Name" value={name} disabled={disabled} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+          <Field id="email" label="Email" value={email} disabled />
+        </div>
+        <Button type="submit" size="sm" disabled={disabled || name === saved}>Save name</Button>
+      </form>
+    </SectionCard>
+  );
+}
+
+function Security({ enabled, disabled, ask }: { enabled: boolean; disabled: boolean; ask: (c: Confirm) => void }) {
+  const qc = useQueryClient();
+  const [setup, setSetup] = useState<{ qr: string; manualEntry: string } | null>(null);
+  const [code, setCode] = useState("");
+  const [changing, setChanging] = useState(false);
+  const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "" });
+  const [loginQr, setLoginQr] = useState("");
+  const refresh = () => qc.invalidateQueries({ queryKey: ["session"] });
+
+  async function begin() {
+    try {
+      const data = await api("/api/auth/setup-2fa", "POST", {});
+      setSetup({ qr: await QRCode.toDataURL(data.otpauthUrl, { width: 200, margin: 1 }), manualEntry: data.manualEntry });
+    } catch (e) {
+      notify.error(errorText(e));
+    }
+  }
+
+  async function finish(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await api("/api/auth/setup-2fa", "POST", { action: "confirm", token: code });
+      setSetup(null);
+      setCode("");
+      await refresh();
+      notify.success("Two-factor authentication is on");
+    } catch (err) {
+      notify.error(errorText(err));
+    }
+  }
+
+  async function changePassword(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await api("/api/auth/profile", "PATCH", passwords);
+      setChanging(false);
+      setPasswords({ currentPassword: "", newPassword: "" });
+      notify.success("Password changed", "Your other devices have been signed out.");
+    } catch (err) {
+      notify.error(errorText(err));
+    }
+  }
+
+  // Watch the code only while its dialog is open.
+  const [loginToken, setLoginToken] = useState("");
+  useEffect(() => {
+    if (!loginToken) return;
+    const timer = setInterval(async () => {
+      try {
+        const { confirmed, expired } = await api(`/api/auth/qr-login?token=${loginToken}`);
+        if (!confirmed && !expired) return;
+        setLoginToken("");
+        if (confirmed) notify.success("Signed in on your other device");
+        else notify.info("That code expired", "Generate a new one to try again.");
+      } catch {
+        // offline for a moment; the next tick tries again
+      }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [loginToken]);
+
+  async function showLoginCode() {
+    try {
+      const { token, qrUrl } = await api("/api/auth/qr-login", "POST", {});
+      setLoginQr(await QRCode.toDataURL(qrUrl, { width: 260, margin: 1 }));
+      setLoginToken(token);
+    } catch (e) {
+      notify.error(errorText(e));
+    }
+  }
+
+  return (
+    <SectionCard title="Security">
+      <Row title="Password" description="Changing it signs out your other devices.">
+        <Button size="sm" variant="outline" disabled={disabled} onClick={() => setChanging((v) => !v)}>Change password</Button>
+      </Row>
+      {changing && (
+        <form onSubmit={changePassword} className="mb-3 space-y-4 rounded-lg bg-muted p-4">
+          <Field id="current-password" label="Current password" type="password" required autoComplete="current-password" value={passwords.currentPassword} onChange={(e) => setPasswords({ ...passwords, currentPassword: e.target.value })} />
+          <Field id="new-password" label="New password (at least 8 characters)" type="password" required minLength={8} autoComplete="new-password" value={passwords.newPassword} onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })} />
+          <Button size="sm" type="submit">Change password</Button>
+        </form>
+      )}
+
+      <Row title="Two-factor authentication" description={enabled ? "On. You need a code from your phone to sign in." : "Ask for a code from an authenticator app when you sign in."}>
+        {enabled ? (
+          <Button
+            size="sm" variant="outline" disabled={disabled}
+            onClick={() => ask({
+              title: "Turn off two-factor authentication?",
+              description: "Your account will be protected by your password only.",
+              action: "Turn off", password: true,
+              run: async (password) => { await api("/api/auth/disable-2fa", "POST", { password }); await refresh(); notify.success("Two-factor authentication is off"); },
+            })}
+          >Turn off</Button>
+        ) : (
+          <Button size="sm" variant="outline" disabled={disabled || !!setup} onClick={begin}>Set up</Button>
+        )}
+      </Row>
+      {setup && (
+        <form onSubmit={finish} className="mb-3 flex flex-wrap gap-5 rounded-lg bg-muted p-4">
+          <img src={setup.qr} alt="QR code for your authenticator app" width={160} height={160} className="rounded-md" />
+          <div className="min-w-0 flex-1 basis-56 space-y-3">
+            <p className="text-sm">Scan this with your authenticator app, or type this key:</p>
+            <code className="block text-xs break-words">{setup.manualEntry}</code>
+            <Field id="totp" label="6-digit code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+            <div className="flex gap-2">
+              <Button size="sm" type="submit" disabled={code.length !== 6}>Turn on</Button>
+              <Button size="sm" type="button" variant="ghost" onClick={() => setSetup(null)}>Cancel</Button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      <Row title="Sign in on another device" description="Show a code to scan with your phone. It works once, for 5 minutes.">
+        <Button size="sm" variant="outline" disabled={disabled} onClick={showLoginCode}>Show code</Button>
+      </Row>
+      <Dialog open={!!loginToken} onOpenChange={(open) => !open && setLoginToken("")}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Scan with your phone&apos;s camera</DialogTitle>
+            <DialogDescription>Anyone who scans this code gets into your account, so keep it to yourself.</DialogDescription>
+          </DialogHeader>
+          {loginQr && <img src={loginQr} alt="Sign-in QR code" width={260} height={260} className="mx-auto rounded-md" />}
+        </DialogContent>
+      </Dialog>
+    </SectionCard>
+  );
+}
+
+function Appearance() {
+  const { theme = "system", setTheme } = useTheme();
+  return (
+    <SectionCard title="Appearance and alerts">
+      <Row title="Theme">
+        <Select value={theme} onValueChange={setTheme}>
+          <SelectTrigger className="w-40" aria-label="Theme"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="system">Match system</SelectItem>
+            <SelectItem value="light">Light</SelectItem>
+            <SelectItem value="dark">Dark</SelectItem>
+          </SelectContent>
+        </Select>
+      </Row>
+      <Row title="Browser notifications" description="Overdue tasks and finished focus sessions, while Life OS is open.">
+        <Button
+          size="sm" variant="outline"
+          onClick={async () => {
+            if (await requestNotificationPermission()) {
+              notify.success("Notifications are on");
+              sendNotification("Life OS", "This is what a notification looks like.");
+            } else notify.error("Your browser is blocking notifications", "Allow them for this site in your browser settings.");
+          }}
+        >Turn on</Button>
+      </Row>
+    </SectionCard>
+  );
+}
+
+function AiSettings({ disabled }: { disabled: boolean }) {
+  const [prefs, setPrefs] = useState<any>(null);
+  const [draft, setDraft] = useState({ aiApiKey: "", aiBaseUrl: "", aiModel: "" });
+
+  useEffect(() => {
+    api("/api/preferences").then((p) => {
+      setPrefs(p);
+      setDraft({ aiApiKey: "", aiBaseUrl: p.aiBaseUrl, aiModel: p.aiModel });
+    }).catch((e) => notify.error(errorText(e)));
+  }, []);
+
+  async function save(patch: Record<string, unknown>, message = "Saved") {
+    try {
+      setPrefs(await api("/api/preferences", "PATCH", patch));
+      notify.success(message);
+    } catch (e) {
+      notify.error(errorText(e));
+    }
+  }
+
+  if (!prefs) return <div className="skeleton h-32 rounded-lg" />;
+  const custom = prefs.aiProvider !== "z-ai-sdk";
+  return (
+    <SectionCard title="AI">
+      <Row title="Sort my inbox with AI" description="Suggests a type, domain and project for each item. Your inbox text is sent to the provider you choose.">
+        <Switch aria-label="Sort my inbox with AI" disabled={disabled} checked={prefs.aiEnabled && prefs.aiSmartInbox} onCheckedChange={(on) => save({ aiEnabled: on, aiSmartInbox: on })} />
+      </Row>
+      {prefs.aiEnabled && (
+        <Row title="Provider">
+          <Select value={prefs.aiProvider} disabled={disabled} onValueChange={(aiProvider) => save({ aiProvider })}>
+            <SelectTrigger className="w-60" aria-label="AI provider"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="z-ai-sdk">Z.AI (built in)</SelectItem>
+              <SelectItem value="openai-compatible">OpenAI-compatible API</SelectItem>
+              <SelectItem value="custom">Custom endpoint</SelectItem>
+            </SelectContent>
+          </Select>
+        </Row>
+      )}
+      {prefs.aiEnabled && custom && (
+        <form
+          className="space-y-4 rounded-lg bg-muted p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const { aiApiKey, ...rest } = draft;
+            save(aiApiKey ? draft : rest, "AI provider saved").then(() => setDraft((d) => ({ ...d, aiApiKey: "" })));
+          }}
+        >
+          <Field id="ai-key" label="API key" type="password" autoComplete="off" placeholder={prefs.hasApiKey ? "A key is saved. Type to replace it." : ""} value={draft.aiApiKey} onChange={(e) => setDraft({ ...draft, aiApiKey: e.target.value })} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="ai-url" label="Base URL" placeholder="https://api.openai.com/v1" value={draft.aiBaseUrl} onChange={(e) => setDraft({ ...draft, aiBaseUrl: e.target.value })} />
+            <Field id="ai-model" label="Model" placeholder="gpt-4o-mini" value={draft.aiModel} onChange={(e) => setDraft({ ...draft, aiModel: e.target.value })} />
+          </div>
+          <Button size="sm" type="submit" disabled={disabled}>Save provider</Button>
+        </form>
+      )}
+    </SectionCard>
+  );
+}
+
+function Data({ disabled, ask }: { disabled: boolean; ask: (c: Confirm) => void }) {
+  const qc = useQueryClient();
+  const file = useRef<HTMLInputElement>(null);
+
+  async function saveBackup() {
+    try {
+      const blob = new Blob([JSON.stringify(await api("/api/backup"), null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `lifeos-backup-${new Date().toLocaleDateString("en-CA")}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      notify.error(errorText(e));
+    }
+  }
+
+  async function chooseBackup(e: React.ChangeEvent<HTMLInputElement>) {
+    const chosen = e.target.files?.[0];
+    e.target.value = "";
+    if (!chosen) return;
+    let data: any;
+    try {
+      data = JSON.parse(await chosen.text());
+    } catch {
+      notify.error("That file isn't a Life OS backup");
+      return;
+    }
+    ask({
+      title: "Replace your data with this backup?",
+      description: `${chosen.name} has ${data.items?.length ?? 0} items and ${data.projects?.length ?? 0} projects. Everything in your account now will be replaced.`,
+      action: "Replace my data",
+      run: async () => {
+        await api("/api/backup", "POST", data);
+        await qc.invalidateQueries();
+        notify.success("Backup restored");
+      },
+    });
+  }
+
+  return (
+    <SectionCard title="Your data">
+      <Row title="Full backup" description="One JSON file with everything, ready to restore here or on your own server.">
+        <Button size="sm" variant="outline" onClick={saveBackup}><Icon name="Download" /> Download</Button>
+        <Button size="sm" variant="outline" disabled={disabled} onClick={() => file.current?.click()}><Icon name="Upload" /> Restore</Button>
+        <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={chooseBackup} />
+      </Row>
+      <Row title="Export" description="Take a copy to a spreadsheet, calendar or notes app.">
+        <Button size="sm" variant="outline" onClick={() => download("/api/export?type=items")}>CSV</Button>
+        <Button size="sm" variant="outline" onClick={() => download("/api/export?type=calendar")}>Calendar (.ics)</Button>
+        <Button size="sm" variant="outline" onClick={() => download("/api/export?type=markdown")}>Markdown</Button>
+      </Row>
+      <Row title="Sample data" description="Fills an empty account so you can look around.">
+        <Button
+          size="sm" variant="outline" disabled={disabled}
+          onClick={async () => {
+            try {
+              await api("/api/seed", "POST");
+              await qc.invalidateQueries();
+              notify.success("Sample data added");
+            } catch (e) {
+              notify.error(errorText(e));
+            }
+          }}
+        >Add sample data</Button>
+      </Row>
+      <Row title="Erase everything" description="Deletes your items, projects, reviews and tags, and keeps your account.">
+        <Button
+          size="sm" variant="outline" className="text-destructive" disabled={disabled}
+          onClick={() => ask({
+            title: "Erase all your data?",
+            description: "This can't be undone. Download a backup first if you might want any of it.",
+            action: "Erase my data",
+            run: async () => { await api("/api/seed", "DELETE"); await qc.invalidateQueries(); notify.success("Your data has been erased"); },
+          })}
+        >Erase data</Button>
+      </Row>
+      <Row title="Delete account" description="Removes your account and everything in it.">
+        <Button
+          size="sm" variant="outline" className="text-destructive" disabled={disabled}
+          onClick={() => ask({
+            title: "Delete your account?",
+            description: "Your account and all of its data are deleted right away. This can't be undone.",
+            action: "Delete account", password: true,
+            run: async (password) => { await api("/api/auth/profile", "DELETE", { password }); window.location.href = "/"; },
+          })}
+        >Delete account</Button>
+      </Row>
+    </SectionCard>
+  );
+}
+
+function ConfirmDialog({ confirm, onClose }: { confirm: Confirm | null; onClose: () => void }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const close = () => { setPassword(""); onClose(); };
+  return (
+    <Dialog open={!!confirm} onOpenChange={(open) => !open && !busy && close()}>
+      <DialogContent className="max-w-md">
+        {confirm && (
+          <form
+            className="space-y-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              try {
+                await confirm.run(password);
+                close();
+              } catch (err) {
+                notify.error(errorText(err));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{confirm.title}</DialogTitle>
+              <DialogDescription>{confirm.description}</DialogDescription>
+            </DialogHeader>
+            {confirm.password && (
+              <Field id="confirm-password" label="Your password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            )}
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={close} disabled={busy}>Cancel</Button>
+              <Button type="submit" variant="destructive" disabled={busy}>{busy ? "Working…" : confirm.action}</Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
