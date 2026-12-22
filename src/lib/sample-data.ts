@@ -20,7 +20,7 @@ export async function seedSampleData(userId: string) {
     japan: { name: "Two weeks in Japan", description: "Tokyo, Kyoto and Osaka in cherry blossom season.", color: "#9a5783", icon: "Plane", domain: "creativity", target: 120 },
     race: { name: "Run a half-marathon", description: "Twelve weeks from 5 km to 21 km, without getting hurt.", color: "#e56e73", icon: "HeartPulse", domain: "health", target: 90 },
     studio: { name: "Open the ceramics shop", description: "A small online shop for the pieces piling up in the garage.", color: "#2ca962", icon: "Rocket", domain: "wealth", target: 60 },
-    debt: { name: "Pay off the credit card", description: "Clear the balance, then build an emergency fund.", color: "#7d8580", icon: "TrendingUp", domain: "wealth", target: 200 },
+    debt: { name: "Pay off the credit card", description: "Clear the balance, then build an emergency fund.", color: "#2ca962", icon: "TrendingUp", domain: "wealth", target: 200 },
     books: { name: "Read 24 books this year", description: "Two a month, at least one of them fiction.", color: "#3c77cc", icon: "BookOpen", domain: "growth", target: 180 },
   };
   const projectId = Object.fromEntries(Object.keys(projects).map((k) => [k, randomUUID()])) as Record<keyof typeof projects, string>;
@@ -73,7 +73,9 @@ export async function seedSampleData(userId: string) {
   ];
   const habitId: Record<string, string> = {};
   const logs: Row[] = [];
-  const today = new Date().toISOString().slice(0, 10);
+  // The same calendar day that day(0) falls on, whatever the server's time zone.
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10);
   habits.forEach(([key, title, dom, meta, rate], h) => {
     habitId[key] = add("habit", title, dom, { meta, project: key === "read" ? "books" : key === "run" ? "race" : undefined, createdAt: day(-182) });
     for (let i = 0; i < 182; i++) {
@@ -89,7 +91,7 @@ export async function seedSampleData(userId: string) {
 
   // Journals and notes
   const money = add("journal", "Thinking about money again", "mind_soul", { project: "debt", scheduledAt: day(-2, 21), content: "The balance is still there, but this is the first month it went down. Cooking at home three nights a week is doing more than I expected." });
-  const goodRun = add("journal", "A good run", "mind_soul", { project: "race", scheduledAt: day(-1, 8), content: "Ten kilometres without stopping, and the last two felt easy. Slept well all week. I think these are connected." });
+  const goodRun = add("journal", "A good run", "mind_soul", { project: "race", scheduledAt: day(-1, 8), meta: { mood: 5 }, content: "Ten kilometres without stopping, and the last two felt easy.\n\nI kept waiting for the wall and it never came. Cold air, empty path, one very serious dog. Around kilometre seven I noticed I had stopped thinking about the shop.\n\n**What helped**\n\n- Slept well all week\n- Started slower than felt natural\n- Left the phone at home\n\nI think these are connected. Same route on Thursday, two kilometres longer." });
   add("journal", "Is anyone going to buy this?", "mind_soul", { project: "studio", scheduledAt: day(-3, 22), content: "Doubts about the shop. Then Priya asked if she could buy the blue bowl. One is not zero." });
   add("journal", "First snow", "mind_soul", { scheduledAt: new Date(new Date().setFullYear(new Date().getFullYear() - 1)), content: "Walked home the long way. Nothing happened and it was a very good day." });
   const areas = add("note", "Where to stay in Tokyo", "creativity", { project: "japan", tags: ["travel"], content: "- **Shinjuku**: lively, easy trains\n- **Asakusa**: quieter, older streets\n- **Shimokitazawa**: small shops, good coffee" });
@@ -130,9 +132,11 @@ export async function seedSampleData(userId: string) {
   add("task", "Reply to the landlord about the lease", "admin", { status: "inbox", domainId: null });
 
   const link = (fromId: string, toId: string) => ({ fromId, toId, type: "related" });
-  const moods = [3, 4, 2, 3, 4, 4, 5, 3, 3, 4, 2, 4, 5, 4];
+  // Moods lift on days with a run, so Insights has a pattern to find.
+  const ran = new Set(logs.filter((l) => l.itemId === habitId.run).map((l) => (l.date as Date).toISOString().slice(0, 10)));
+  const moods = Array.from({ length: 14 }, (_, i) => (ran.has(shiftDay(today, i - 14)) ? [4, 5, 4, 4] : [3, 2, 3, 4])[i % 4]);
   const reviews: Row[] = moods.map((mood, i) => ({
-    userId, type: "daily", date: day(i - 14, 21), status: "completed", mood,
+    userId, type: "daily", date: day(i - 14, 12), status: "completed", mood,
     energy: Math.min(5, Math.max(1, mood + ((i % 3) - 1))),
     ...(i === 13
       ? { wins: "Finished the about page.", challenges: "Phone kept pulling me away.", learnings: "Put the phone in the other room.", gratitude: "A friend who asks how the shop is going." }

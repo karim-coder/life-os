@@ -16,7 +16,7 @@ export const GET = withUser(async (req, { userId }) => {
   const today = localDay(now, tz);
   const since = dayStart(shiftDay(today, -29), tz);
 
-  const [recentReviews, habits, financeRows, items, projects] = await Promise.all([
+  const [recentReviews, habits, financeRows, items, projects, journals] = await Promise.all([
     db.review.findMany({ where: { userId, date: { gte: dayStart(shiftDay(today, -89), tz) } }, orderBy: { date: "asc" } }),
     db.item.findMany({
       where: { userId, type: "habit", status: "active" },
@@ -31,18 +31,34 @@ export const GET = withUser(async (req, { userId }) => {
       where: { userId, status: "active" },
       include: { items: { where: { type: "task" }, select: { status: true, dueDate: true } } },
     }),
+    db.item.findMany({
+      where: { userId, type: "journal", scheduledAt: { gte: dayStart(shiftDay(today, -89), tz), lte: now } },
+      orderBy: { scheduledAt: "asc" },
+      select: { scheduledAt: true, metadata: true },
+    }),
   ]);
 
-  const reviews = recentReviews.filter((r) => r.date >= since);
-  const moods = new Map(recentReviews.filter((r) => r.mood).map((r) => [localDay(r.date, tz), r.mood!]));
+  // One mood per day: the daily review if there is one, otherwise the last journal entry.
+  const daily = new Map<string, { mood: number | null; energy: number | null }>();
+  for (const j of journals) {
+    const mood = Number(parseMeta(j).metadata?.mood);
+    if (mood >= 1 && mood <= 5) daily.set(localDay(j.scheduledAt!, tz), { mood, energy: null });
+  }
+  for (const r of recentReviews) {
+    if (r.type !== "daily") continue;
+    const day = localDay(r.date, tz);
+    daily.set(day, { mood: r.mood ?? daily.get(day)?.mood ?? null, energy: r.energy });
+  }
+  const moods = new Map([...daily].flatMap(([day, d]) => (d.mood ? [[day, d.mood] as const] : [])));
   const patterns = moodPatterns(moods, habits.map((h) => {
     const days = h.habitLogs.map((l) => habitDay(l.date)).sort();
     return { id: h.id, title: h.title, since: days[0] ?? today, days };
   })).slice(0, 4);
 
-  const moodTrend = reviews
-    .filter((r) => r.mood || r.energy)
-    .map((r) => ({ date: localDay(r.date, tz), mood: r.mood, energy: r.energy, type: r.type }));
+  const moodTrend = [...daily]
+    .filter(([day, d]) => day >= shiftDay(today, -29) && (d.mood || d.energy))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, d]) => ({ date, ...d }));
 
   const lastFourteen = Array.from({ length: 14 }, (_, i) => shiftDay(today, i - 13));
   const habitMatrix = habits.map((h) => {
@@ -114,6 +130,6 @@ export const GET = withUser(async (req, { userId }) => {
     },
     dailyActivity,
     projectHealth,
-    reviewCount: reviews.length,
+    reviewCount: recentReviews.filter((r) => r.date >= since).length,
   });
 });

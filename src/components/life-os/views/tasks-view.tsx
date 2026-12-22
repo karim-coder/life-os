@@ -4,7 +4,7 @@ import { useState } from "react";
 import { addDays } from "date-fns";
 import { useItems, useUpdateItem } from "@/lib/hooks";
 import { DOMAINS } from "@/lib/constants";
-import { daysFromToday, onDay, smartDate } from "@/lib/dates";
+import { fmtDate, daysFromToday, onDay } from "@/lib/dates";
 import { toast, notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "../layout";
@@ -43,7 +43,7 @@ export function TasksView() {
     try {
       const dueDate = day && onDay(day, before);
       await save(dueDate);
-      toast.success(dueDate ? `Moved to ${smartDate(dueDate).toLowerCase()}` : "Date removed", {
+      toast.success(dueDate ? `Moved to ${fmtDate(dueDate, "EEEE d MMMM")}` : "Date removed", {
         description: task.title,
         action: { label: "Undo", onClick: () => save(before).catch(() => notify.error("Could not undo that")) },
       });

@@ -52,8 +52,10 @@ export async function aiChatCompletion(
   if (!prefs.aiEnabled) throw new Error("AI features are disabled");
 
   if (prefs.aiProvider === "z-ai-sdk" || (!prefs.aiApiKey && !prefs.aiBaseUrl)) {
-    // Use z-ai-web-dev-sdk (default, no config needed)
-    const zai = await ZAI.create();
+    // Reads .z-ai-config from the project, the home folder or /etc.
+    const zai = await ZAI.create().catch(() => {
+      throw new Error("AI isn't set up yet. Choose a provider and add its key in Settings.");
+    });
     const completion = await zai.chat.completions.create({
       messages: messages as any,
       thinking: { type: "disabled" },

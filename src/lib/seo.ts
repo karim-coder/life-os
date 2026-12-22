@@ -1,58 +1,33 @@
+import type { Metadata } from "next";
+
 export const siteConfig = {
   name: "Life OS",
-  title: "Life OS - Open-Source Digital Brain and Personal Operating System",
-  description:
-    "Life OS is an open-source, self-hostable second brain, habit tracker, journal app, task manager, calendar planner, finance tracker, and personal knowledge management system.",
-  author: "karim-coder",
+  url: (process.env.NEXT_PUBLIC_SITE_URL || "https://life-os-me.vercel.app").replace(/\/+$/, ""),
   repositoryUrl: "https://github.com/karim-coder/life-os",
-  ogImage:
-    "https://raw.githubusercontent.com/karim-coder/life-os/main/public/screenshots/landing.jpg",
-  screenshotUrls: [
-    "https://raw.githubusercontent.com/karim-coder/life-os/main/public/screenshots/landing.jpg",
-    "https://raw.githubusercontent.com/karim-coder/life-os/main/public/screenshots/dashboard.jpeg",
-    "https://raw.githubusercontent.com/karim-coder/life-os/main/public/screenshots/brain-graph.jpeg",
-    "https://raw.githubusercontent.com/karim-coder/life-os/main/public/screenshots/insight.jpeg",
-  ],
-  keywords: [
-    "Life OS",
-    "life operating system",
-    "digital brain",
-    "second brain",
-    "open source second brain",
-    "self hosted productivity app",
-    "personal operating system",
-    "personal knowledge management",
-    "PKM",
-    "knowledge graph",
-    "habit tracker",
-    "habit tracker app",
-    "open source habit tracker",
-    "self hosted habit tracker",
-    "daily habit tracker",
-    "habit streak tracker",
-    "journal app",
-    "open source journal app",
-    "daily journal app",
-    "digital journal",
-    "reflection journal",
-    "master calendar",
-    "calendar planner",
-    "daily planner app",
-    "task manager",
-    "open source task manager",
-    "personal task manager",
-    "to do app",
-    "goal tracker",
-    "focus timer",
-    "pomodoro timer",
-    "finance tracker",
-    "personal finance tracker",
-    "life dashboard",
-    "personal dashboard",
-    "productivity dashboard",
-    "all in one productivity app",
-    "Next.js productivity app",
-    "Prisma app",
-    "PWA productivity",
-  ],
+  author: "karim-coder",
+  title: "Life OS: open-source personal operating system",
+  description:
+    "Free, open-source app for tasks, habits, journal, calendar, money and notes, all linked together. Try the demo or self-host it on your own server.",
 };
+
+/** Metadata for a public page, with its own canonical address and share card. */
+export function pageMetadata({ title, description, path }: { title: string; description: string; path: string }): Metadata {
+  return {
+    title: { absolute: title },
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      type: "website", url: path, siteName: siteConfig.name, title, description, locale: "en_US",
+      images: [{ url: "/og.png", width: 1200, height: 630, alt: "Life OS: your whole life in one place" }],
+    },
+    twitter: { card: "summary_large_image", title, description, images: ["/og.png"] },
+  };
+}
+
+export function faqJsonLd(faq: { q: string; a: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faq.map(({ q, a }) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })),
+  };
+}

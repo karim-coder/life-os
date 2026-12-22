@@ -300,3 +300,23 @@ test("ownerless rows are not handed out when it is unclear whose they are", asyn
   expect((await call(item.GET, bob, { params: { id: orphan.id } })).status).toBe(404);
   await db.item.delete({ where: { id: orphan.id } });
 });
+
+describe("insights", () => {
+  test("sample data lines up habits and moods by day", async () => {
+    const gina = await person("gina");
+    await seedSampleData(gina.id);
+    const headers = { "x-tz-offset": String(new Date().getTimezoneOffset()) };
+    const { json } = await call(insights.GET, gina, { headers });
+    const run = json.patterns.find((p: any) => p.title === "Run or walk");
+    expect(run.with).toBeGreaterThan(run.without);
+  });
+
+  test("a mood in a journal entry counts, and the daily review wins", async () => {
+    const hugo = await person("hugo");
+    const at = new Date(); at.setUTCHours(0, 0, 1, 0);
+    await create(hugo, { type: "journal", title: "Good day", scheduledAt: at.toISOString(), metadata: { mood: 5 } });
+    expect((await call(insights.GET, hugo)).json.moodTrend).toMatchObject([{ mood: 5 }]);
+    await call(reviews.POST, hugo, { method: "POST", body: { type: "daily", date: at.toISOString(), mood: 2, energy: 3 } });
+    expect((await call(insights.GET, hugo)).json.moodTrend).toMatchObject([{ mood: 2, energy: 3 }]);
+  });
+});

@@ -307,7 +307,7 @@ function AiSettings({ disabled }: { disabled: boolean }) {
           <Select value={prefs.aiProvider} disabled={disabled} onValueChange={(aiProvider) => save({ aiProvider })}>
             <SelectTrigger className="w-60" aria-label="AI provider"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="z-ai-sdk">Z.AI (built in)</SelectItem>
+              <SelectItem value="z-ai-sdk">Z.AI (config file on the server)</SelectItem>
               <SelectItem value="openai-compatible">OpenAI-compatible API</SelectItem>
               <SelectItem value="custom">Custom endpoint</SelectItem>
             </SelectContent>

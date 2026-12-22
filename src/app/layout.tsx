@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
@@ -22,61 +22,20 @@ const bricolage = Bricolage_Grotesque({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteConfig.repositoryUrl),
-  title: {
-    default: siteConfig.title,
-    template: `%s | ${siteConfig.name}`,
-  },
+  metadataBase: new URL(siteConfig.url),
+  title: { default: siteConfig.title, template: `%s | ${siteConfig.name}` },
   description: siteConfig.description,
   applicationName: siteConfig.name,
-  keywords: siteConfig.keywords,
-  authors: [{ name: siteConfig.author, url: siteConfig.repositoryUrl }],
-  creator: siteConfig.author,
-  publisher: siteConfig.author,
-  category: "Productivity",
-  classification: "Open-source productivity software",
   manifest: "/manifest.json",
-  alternates: {
-    canonical: siteConfig.repositoryUrl,
-  },
-  openGraph: {
-    type: "website",
-    url: siteConfig.repositoryUrl,
-    siteName: siteConfig.name,
-    title: siteConfig.title,
-    description: siteConfig.description,
-    locale: "en_US",
-    images: [
-      {
-        url: siteConfig.ogImage,
-        width: 2058,
-        height: 1338,
-        alt: "Life OS public landing page and app preview",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: siteConfig.title,
-    description: siteConfig.description,
-    images: [siteConfig.ogImage],
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-      "max-video-preview": -1,
-    },
-  },
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "default",
-    title: "Life OS",
-  },
+  icons: { icon: [{ url: "/logo.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192" }], apple: "/apple-touch-icon.png" },
+  appleWebApp: { capable: true, statusBarStyle: "default", title: siteConfig.name },
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5faf7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c1512" },
+  ],
 };
 
 export default function RootLayout({

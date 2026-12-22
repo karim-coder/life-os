@@ -68,7 +68,7 @@ export function CalendarView() {
                   onClick={() => setDay(d)}
                   onDragOver={(e) => { if (dragged) { e.preventDefault(); setOver(key); } }}
                   onDragLeave={() => setOver(null)}
-                  onDrop={() => { if (dragged) reschedule(dragged, d); setOver(null); setDragged(null); }}
+                  onDrop={(e) => { e.preventDefault(); if (dragged) reschedule(dragged, d); setOver(null); setDragged(null); }}
                   className={cn("min-h-16 min-w-0 cursor-pointer bg-card p-1 sm:min-h-[104px] sm:p-1.5", !isSameMonth(d, month) && "bg-background", (selected || over === key) && "bg-accent")}
                 >
                   <button
@@ -85,7 +85,7 @@ export function CalendarView() {
                         draggable
                         title={it.title}
                         tabIndex={-1}
-                        onDragStart={() => setDragged(it)}
+                        onDragStart={(e) => { e.dataTransfer.setData("text/plain", it.title); setDragged(it); }}
                         onDragEnd={() => { setDragged(null); setOver(null); }}
                         onClick={(e) => { e.stopPropagation(); setDay(d); if (window.innerWidth >= 640) openItemDetail(it.id); }}
                         className="flex max-w-full items-center gap-1.5 rounded text-left text-xs sm:w-full sm:px-1 sm:py-0.5 sm:hover:bg-accent"

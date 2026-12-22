@@ -7,7 +7,7 @@ const TAU = Math.PI * 2;
 const at = (r: number, a: number) => `${(50 + r * Math.sin(a)).toFixed(2)} ${(50 - r * Math.cos(a)).toFixed(2)}`;
 
 /** One slice of the wheel, with a gap of constant width on both sides. */
-function slice(i: number, inner: number, outer: number, gap: number) {
+export function slice(i: number, inner: number, outer: number, gap: number) {
   const step = TAU / DOMAINS.length;
   const a = i * step;
   const b = a + step;

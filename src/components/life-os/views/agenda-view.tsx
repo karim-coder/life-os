@@ -45,7 +45,7 @@ export function AgendaView() {
             aria-label={format(date, "EEEE d MMMM")}
             onDragOver={(e) => { if (dragged) { e.preventDefault(); setOver(i); } }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
-            onDrop={() => { if (dragged) reschedule(dragged, date); setOver(null); setDragged(null); }}
+            onDrop={(e) => { e.preventDefault(); if (dragged) reschedule(dragged, date); setOver(null); setDragged(null); }}
             className={cn("group/day min-w-0 bg-card p-3 lg:min-h-[420px]", over === i && "bg-accent")}
           >
             <header className="mb-2 flex items-center gap-2 lg:mb-3">
@@ -59,7 +59,7 @@ export function AgendaView() {
               {items.map((it) => {
                 const done = it.status === "done";
                 return (
-                  <li key={it.id + it._dateField} draggable onDragStart={() => setDragged(it)} onDragEnd={() => { setDragged(null); setOver(null); }} className="group/item cursor-grab rounded-md bg-background p-2">
+                  <li key={it.id + it._dateField} draggable onDragStart={(e) => { e.dataTransfer.setData("text/plain", it.title); setDragged(it); }} onDragEnd={() => { setDragged(null); setOver(null); }} className="group/item cursor-grab rounded-md bg-background p-2">
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <span className="size-2 shrink-0 rounded-[2px]" style={{ background: entryColor(it) }} />
                       <span className="tabular-nums">{entryTime(it)}</span>
@@ -69,7 +69,7 @@ export function AgendaView() {
                     </div>
                     <div className="mt-1 flex items-start gap-2">
                       {ITEM_TYPE_MAP[it.type]?.completable && <span className="flex pt-px"><CheckButton item={it} /></span>}
-                      <button onClick={() => openItemDetail(it.id)} className={cn("min-w-0 flex-1 text-left text-sm leading-snug break-words hover:underline", done && "text-muted-foreground line-through")}>
+                      <button onClick={() => openItemDetail(it.id)} className={cn("min-w-0 flex-1 text-left text-sm leading-snug hyphens-auto break-words hover:underline", done && "text-muted-foreground line-through")}>
                         {it.title}
                         {it.metadata?.amount != null && <span className="block text-xs tabular-nums text-muted-foreground">${Number(it.metadata.amount).toLocaleString()}</span>}
                       </button>

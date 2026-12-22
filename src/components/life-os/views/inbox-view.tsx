@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useLifeOS } from "@/store/life-os";
 import { api, useDeleteItem, useDomains, useInbox, useProjects, useUpdateItem } from "@/lib/hooks";
 import { DOMAIN_MAP, ITEM_TYPES, ITEM_TYPE_MAP } from "@/lib/constants";
-import { onDay } from "@/lib/dates";
+import { fmtDate, onDay } from "@/lib/dates";
 import { notify, toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../icon";
@@ -57,7 +57,7 @@ export function InboxView() {
   }
 
   const snooze = (item: any, day: Date) =>
-    sort([item], { status: "snoozed", metadata: { ...item.metadata, snoozedUntil: onDay(day) } }, `Back in your inbox ${day.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}`);
+    sort([item], { status: "snoozed", metadata: { ...item.metadata, snoozedUntil: onDay(day) } }, `Back in your inbox ${fmtDate(day, "EEEE d MMMM")}`);
 
   async function suggest() {
     setThinking(true);
