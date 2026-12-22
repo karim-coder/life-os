@@ -80,7 +80,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
 
       <div className="shrink-0 border-t border-border p-2">
-        {session?.email && <p className="truncate px-2.5 pb-1 pt-0.5 text-xs text-muted-foreground">{session.isDemo ? "Shared demo" : session.email}</p>}
+        <p className="truncate px-2.5 pb-1 pt-0.5 text-xs text-muted-foreground">{session?.isDemo ? "Shared demo" : session?.email || "\u00a0"}</p>
         {link("settings", <><Icon name="Settings" className="shrink-0" /> Settings</>)}
         <button
           onClick={async () => {

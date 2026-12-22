@@ -8,6 +8,7 @@ import { useLifeOS } from "@/store/life-os";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../icon";
 import { PageHeader, SectionCard } from "../layout";
+import { RowBones } from "../skeletons";
 
 /** Seconds to breathe in, hold, breathe out, and rest. */
 const PATTERNS = [
@@ -71,7 +72,7 @@ export function SanctuaryView() {
   return (
     <div className="space-y-6">
       <PageHeader title="Sanctuary" subtitle="Slow down for a minute." actions={<Button onClick={() => openJournalEditor(null)}><Icon name="PenLine" /> Write in your journal</Button>} />
-      {isLoading ? <div className="skeleton h-40 rounded-lg" /> : (
+      {isLoading ? <div className="skeleton h-[250px] rounded-lg" /> : (
         <section className="rounded-lg bg-accent px-6 py-10 text-center sm:py-14">
           {today ? (
             <>
@@ -92,7 +93,7 @@ export function SanctuaryView() {
         <Breathing />
         <div className="space-y-6">
           <SectionCard title="Visions" action={add("vision", "Add")}>
-            {visions.length ? (
+            {isLoading ? <RowBones rows={2} tall /> : visions.length ? (
               <ul className="divide-y divide-border">
                 {visions.map((v: any) => (
                   <li key={v.id}>
@@ -106,7 +107,7 @@ export function SanctuaryView() {
             ) : <p className="text-sm text-muted-foreground">Describe a day in the life you are working towards.</p>}
           </SectionCard>
           <SectionCard title="Journal">
-            {journal.length ? (
+            {isLoading ? <RowBones rows={4} tall /> : journal.length ? (
               <ul className="divide-y divide-border">
                 {journal.map((j: any) => (
                   <li key={j.id}>

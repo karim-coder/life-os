@@ -8,6 +8,7 @@ import { fmtDate, daysFromToday, onDay } from "@/lib/dates";
 import { toast, notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "../layout";
+import { CardBones } from "../skeletons";
 import { ItemCard } from "../item-card";
 import { QuickLine } from "../quick-line";
 import { WhenMenu } from "../when-menu";
@@ -91,7 +92,7 @@ export function TasksView() {
               </h2>
               <div className="space-y-2">
                 {isLoading
-                  ? [0, 1, 2].map((i) => <div key={i} className="skeleton h-16 rounded-lg" />)
+                  ? [0, 1, 2, 3].map((i) => <CardBones key={i} className="xl:h-24" />)
                   : list.map((t) => (
                       <div
                         key={t.id}

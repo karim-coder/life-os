@@ -9,6 +9,7 @@ import { useLifeOS } from "@/store/life-os";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../icon";
 import { EmptyState, FilterChip, PageHeader } from "../layout";
+import { SkeletonBody } from "../skeletons";
 
 const clamp = (z: number) => Math.min(4, Math.max(0.5, z));
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -79,7 +80,7 @@ export function GraphView() {
         )}
       </div>
 
-      {isLoading ? <div className="skeleton h-[60vh] rounded-lg" /> : !ready ? (
+      {isLoading ? <SkeletonBody view="graph" /> : !ready ? (
         <EmptyState icon="Network" title="Nothing linked yet" description="Open any item and link it to another, or put tasks in a project. They show up here as a map." />
       ) : (
         <div className="relative h-[66vh] min-h-[420px] overflow-hidden rounded-lg border border-border bg-card">

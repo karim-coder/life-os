@@ -9,6 +9,7 @@ import { notify, toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../icon";
 import { EmptyState, PageHeader } from "../layout";
+import { SkeletonBody } from "../skeletons";
 import { ItemCard } from "../item-card";
 import { QuickLine } from "../quick-line";
 import { WhenMenu } from "../when-menu";
@@ -125,7 +126,7 @@ export function InboxView() {
       )}
 
       {isLoading ? (
-        <div className="space-y-2">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-16 rounded-lg" />)}</div>
+        <SkeletonBody view="inbox" />
       ) : !items.length ? (
         <EmptyState icon="Inbox" title="Inbox empty" description="Press ⌘K or Ctrl K anywhere to add something, then sort it here when you have a minute." />
       ) : (

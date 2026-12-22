@@ -35,8 +35,7 @@ const HABITS: [string, DomainKey, string][] = [
 ];
 const TRY = ["Call Sam friday at 3pm #friends", "Renew passport tomorrow 9am #home", "Try the new ramen place saturday #fun"];
 
-function begin(): { tasks: Task[]; habits: Habit[] } {
-  const today = startOfDay(new Date());
+function begin(today: Date): { tasks: Task[]; habits: Habit[] } {
   return {
     tasks: START.map(([title, day, hour, domain, done], id) => ({ id, title, domain, done: !!done, at: new Date(addDays(today, day).setHours(hour)) })),
     habits: HABITS.map(([title, domain, days]) => ({ title, domain, days: [...days].map((d) => d === "1") })),
@@ -47,16 +46,23 @@ function begin(): { tasks: Task[]; habits: Habit[] } {
 export function Playground() {
   // The week depends on the visitor's clock, so it is drawn in the browser only.
   const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
-  return mounted ? <Board /> : <div className="h-[46rem] rounded-2xl border border-border bg-card" />;
+  if (mounted) return <Board now={new Date()} />;
+  // Until then a hidden week holds exactly the same space, whatever the screen width.
+  return (
+    <div className="relative" aria-hidden inert>
+      <div className="invisible"><Board now={new Date(2026, 0, 5)} /></div>
+      <div className="skeleton absolute inset-0 rounded-2xl" />
+    </div>
+  );
 }
 
-function Board() {
-  const [{ tasks, habits }, setState] = useState(begin);
+function Board({ now }: { now: Date }) {
+  const [today] = useState(() => startOfDay(now));
+  const [{ tasks, habits }, setState] = useState(() => begin(today));
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<DomainKey>("time_action");
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
-  const today = startOfDay(new Date());
   const week = Array.from({ length: 7 }, (_, i) => addDays(today, i));
 
   const parsed = parseQuick(text);
@@ -186,7 +192,7 @@ function Board() {
       </div>
       <p className="flex flex-wrap justify-between gap-2 border-t border-border px-5 py-3 text-sm text-muted-foreground">
         This lives in your browser tab. Nothing is saved or sent.
-        <button type="button" onClick={() => setState(begin())} className="underline underline-offset-4 hover:text-foreground">Start over</button>
+        <button type="button" onClick={() => setState(begin(today))} className="underline underline-offset-4 hover:text-foreground">Start over</button>
       </p>
     </div>
   );

@@ -7,6 +7,7 @@ import { useLifeOS } from "@/store/life-os";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../icon";
 import { EmptyState, PageHeader } from "../layout";
+import { SkeletonBody } from "../skeletons";
 import { ItemCard } from "../item-card";
 
 const LIMIT = 200;
@@ -46,7 +47,7 @@ export function AllItemsView() {
         {select("sort", "Sort by", SORTS)}
       </div>
       {isLoading ? (
-        <div className="grid gap-2 sm:grid-cols-2">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton h-20 rounded-lg" />)}</div>
+        <SkeletonBody view="all" />
       ) : !items.length ? (
         <EmptyState icon="Search" title="No matches" description={search ? `Nothing found for “${search}”. Try another word, or change the filters.` : "Nothing here with these filters."} />
       ) : (

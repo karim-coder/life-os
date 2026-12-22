@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Icon } from "../icon";
 import { MoneySummary } from "../panels";
 import { EmptyState, PageHeader, SectionCard } from "../layout";
+import { SkeletonBody } from "../skeletons";
 import { MOODS } from "../mood-check-in";
 
 const day = (d: string) => fmtDate(d, "d MMM");
@@ -40,7 +41,7 @@ export function InsightsView() {
         }
       />
       {!data ? (
-        <div className="grid gap-6 lg:grid-cols-2 lg:[&>*]:min-w-0">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-72 rounded-lg" />)}</div>
+        <SkeletonBody view="insights" />
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-2 lg:[&>*]:min-w-0">
           <SectionCard title="Mood and energy">

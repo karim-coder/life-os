@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Icon } from "../icon";
 import { EmptyState, PageHeader, SectionCard } from "../layout";
+import { SkeletonBody } from "../skeletons";
 import { ENERGY, MOODS, ScalePicker } from "../mood-check-in";
 
 type Kind = "daily" | "weekly";
@@ -45,7 +46,7 @@ export function ReviewsView() {
             <TabsList><TabsTrigger value="daily" className="px-4">Daily</TabsTrigger><TabsTrigger value="weekly" className="px-4">Weekly</TabsTrigger></TabsList>
           </Tabs>
           {isLoading ? (
-            <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-16 rounded-lg" />)}</div>
+            <SkeletonBody view="reviews" />
           ) : !list.length ? (
             <EmptyState
               icon="NotebookPen"

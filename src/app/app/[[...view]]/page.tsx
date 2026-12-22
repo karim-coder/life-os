@@ -9,6 +9,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: viewName(fromPath(`/app/${view.join("/")}`).view), robots: { index: false, follow: false } };
 }
 
-export default function AppPage() {
-  return <Shell />;
+export default async function AppPage({ params }: Props) {
+  const { view = [] } = await params;
+  return <Shell place={fromPath(`/app/${view.join("/")}`)} />;
 }

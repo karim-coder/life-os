@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLifeOS, type ViewKey } from "@/store/life-os";
-import { NAV, fromPath, toPath, viewName } from "@/lib/routes";
+import { NAV, fromPath, toPath, viewName, type Place } from "@/lib/routes";
 import { api } from "@/lib/hooks";
 import { isShortcut } from "@/lib/shortcut";
 import { Sidebar } from "./sidebar";
@@ -16,10 +16,18 @@ import { CommandPalette } from "./command-palette";
 import { ShortcutsHelp } from "./shortcuts-help";
 import { NotificationManager } from "./notifications";
 import { OnboardingFlow } from "./onboarding-flow";
+import { ViewSkeleton } from "./skeletons";
 import { DashboardView } from "./views/dashboard-view";
 
 // Each view is its own download, so opening the app stays quick.
-const loading = () => <div className="skeleton h-40 rounded-lg" aria-label="Loading" />;
+function loading() {
+  return <Loading />;
+}
+function Loading() {
+  const view = useLifeOS((s) => s.view);
+  const selectedProjectId = useLifeOS((s) => s.selectedProjectId);
+  return <ViewSkeleton view={view} selectedProjectId={selectedProjectId} />;
+}
 const VIEWS: Partial<Record<ViewKey, React.ComponentType>> = {
   dashboard: DashboardView,
   inbox: dynamic(() => import("./views/inbox-view").then((m) => m.InboxView), { loading }),
@@ -58,7 +66,8 @@ function useAddress() {
   }, []);
 }
 
-export function Shell() {
+/** `place` is the page in the address, so the server can already draw its outline. */
+export function Shell({ place }: { place: Place }) {
   useAddress();
   const ready = useLifeOS((s) => s.ready);
   const view = useLifeOS((s) => s.view);
@@ -113,7 +122,7 @@ export function Shell() {
         <Topbar />
         <main id="main" ref={main} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
           <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pt-8">
-            {!ready ? loading() : View ? <View /> : <DomainView key={view} domainKey={view} />}
+            {!ready ? <ViewSkeleton {...place} /> : View ? <View /> : <DomainView key={view} domainKey={view} />}
           </div>
         </main>
       </div>

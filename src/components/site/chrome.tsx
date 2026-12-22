@@ -25,7 +25,7 @@ export async function SiteHeader() {
           ))}
           <a href={siteConfig.repositoryUrl} className="flex items-center gap-1.5 rounded-md px-3 py-2 underline-offset-4 hover:underline">
             GitHub
-            {!!stats?.stars && <span className="flex items-center gap-1 tabular-nums" aria-label={`${stats.stars} stars`}><Star className="size-4 fill-current" aria-hidden />{count.format(stats.stars)}</span>}
+            {!!stats?.stars && <span className="hidden items-center gap-1 tabular-nums min-[380px]:flex" aria-label={`${stats.stars} stars`}><Star className="size-4 fill-current" aria-hidden />{count.format(stats.stars)}</span>}
           </a>
           <ThemeToggle className="hover:bg-[color-mix(in_oklab,var(--ink)_10%,transparent)]" />
           <Link href="/app" prefetch={false} className="ink-outline whitespace-nowrap rounded-lg px-3.5 py-1.5">Sign in</Link>
@@ -40,7 +40,7 @@ export async function ForkButton({ outline }: { outline?: boolean }) {
   return (
     <a href={forkUrl} className={cn("inline-flex h-12 items-center gap-2.5 rounded-lg px-5 font-semibold", outline ? "ink-outline" : "ink-button")}>
       <GitFork className="size-5" aria-hidden /> Fork on GitHub
-      {!!stats?.forks && <span className="tabular-nums opacity-75" aria-label={`${stats.forks} forks so far`}>{count.format(stats.forks)}</span>}
+      {!!stats?.forks && <span className="tabular-nums opacity-85" aria-label={`${stats.forks} forks so far`}>{count.format(stats.forks)}</span>}
     </a>
   );
 }

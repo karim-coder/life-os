@@ -10,11 +10,12 @@ import { useLifeOS } from "@/store/life-os";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../icon";
 import { EmptyState } from "../layout";
+import { SkeletonBody } from "../skeletons";
 import { MOODS } from "../mood-check-in";
 
 const RichTextEditor = dynamic(() => import("../rich-text-editor").then((m) => m.RichTextEditor), {
   ssr: false,
-  loading: () => <div className="skeleton h-72 rounded-lg" />,
+  loading: () => <div className="skeleton h-[calc(50vh+3rem)] rounded-lg" />,
 });
 
 const DRAFT = "lifeos-journal-draft";
@@ -35,7 +36,7 @@ export function JournalEditorView() {
   const id = useLifeOS((s) => s.journalEditId);
   const setView = useLifeOS((s) => s.setView);
   const { data: item, isLoading, error } = useItem(id);
-  if (id && isLoading) return <div className="mx-auto max-w-3xl space-y-4" aria-busy="true"><div className="skeleton h-12 rounded-lg" /><div className="skeleton h-80 rounded-lg" /></div>;
+  if (id && isLoading) return <SkeletonBody view="journal" />;
   if (id && (error || !item)) return <EmptyState icon="BookHeart" title="This entry is gone" description="It may have been deleted on another device." action={{ label: "Back to Sanctuary", onClick: () => setView("sanctuary") }} />;
   // Mounted only once the entry has arrived, so saving can never blank it out.
   return <Editor key={id ?? "new"} item={id ? item : null} />;

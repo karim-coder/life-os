@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Icon } from "../icon";
 import { SectionCard, EmptyState } from "../layout";
+import { PanelBones, TaskBones } from "../skeletons";
 import { CheckButton } from "../item-card";
 import { QuickLine } from "../quick-line";
 import { LifeWheel } from "../life-wheel";
@@ -19,9 +20,9 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function DashboardView() {
   const { setView, openProject } = useLifeOS();
-  const { data: stats } = useStats();
+  const { data: stats, isLoading: statsLoading } = useStats();
   const { data: taskData, isLoading } = useItems({ type: "task", status: "active" });
-  const { data: projectData } = useProjects();
+  const { data: projectData, isLoading: projectsLoading } = useProjects();
   const { data: reviewData } = useReviews();
 
   const now = new Date();
@@ -56,7 +57,7 @@ export function DashboardView() {
             <QuickLine defaults={{ dueDate: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9).toISOString() }} placeholder="Add to today, or say when: “Call Sam friday 3pm”" />
             <div className="mt-4 space-y-5">
               {isLoading ? (
-                [0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-8 rounded" />)
+                <TaskBones />
               ) : tasks.length ? (
                 <>
                   <TaskGroup title="Overdue" tasks={overdue.slice(0, 6)} tone="text-destructive" />
@@ -69,8 +70,9 @@ export function DashboardView() {
             </div>
           </SectionCard>
 
-          <HabitsToday habits={stats?.habitStats ?? []} today={stats?.today} />
+          {statsLoading ? <PanelBones rows={5} tall={false} /> : <HabitsToday habits={stats?.habitStats ?? []} today={stats?.today} />}
 
+          {projectsLoading && <PanelBones rows={3} />}
           {projects.length > 0 && (
             <SectionCard title="Projects" action={<LinkButton onClick={() => setView("projects")}>All projects</LinkButton>}>
               <ul className="-my-2 divide-y divide-border">

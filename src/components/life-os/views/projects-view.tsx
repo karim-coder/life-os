@@ -5,6 +5,7 @@ import { useLifeOS } from "@/store/life-os";
 import { useProjects, useProject, useCreateProject, useDeleteProject, useUpdateProject, useDomains } from "@/lib/hooks";
 import { Icon } from "../icon";
 import { PageHeader, SectionCard, EmptyState } from "../layout";
+import { ProjectBones, SkeletonBody } from "../skeletons";
 import { ItemCard } from "../item-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,30 +65,7 @@ export function ProjectsView() {
       />
 
       {isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-44 rounded-xl border border-border bg-card p-5">
-              <div className="flex items-center gap-2">
-                <div className="h-11 w-11 skeleton rounded-xl bg-muted/60" />
-                <div className="flex-1 space-y-1.5">
-                  <div className="h-4 w-2/3 skeleton rounded bg-muted/60" />
-                  <div className="h-2.5 w-1/3 skeleton rounded bg-muted/40" />
-                </div>
-              </div>
-              <div className="mt-3 space-y-1.5">
-                <div className="h-2.5 w-full skeleton rounded bg-muted/40" />
-                <div className="h-2.5 w-4/5 skeleton rounded bg-muted/30" />
-              </div>
-              <div className="mt-4">
-                <div className="mb-1 flex justify-between">
-                  <div className="h-2.5 w-12 skeleton rounded bg-muted/40" />
-                  <div className="h-2.5 w-8 skeleton rounded bg-muted/40" />
-                </div>
-                <div className="h-1.5 w-full skeleton rounded-full bg-muted/40" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <SkeletonBody view="projects" />
       ) : projects.length === 0 ? (
         <EmptyState
           icon="FolderPlus"
@@ -128,7 +106,7 @@ function ProjectDetail({ id }: { id: string }) {
   const remove = () => del.mutate(id, { onSuccess: () => { setView("projects"); notify.success("Project deleted"); }, onError: (e) => notify.error(e.message) });
 
   if (isLoading || !data) {
-    return <div className="space-y-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-32 skeleton rounded-xl bg-muted/40" />)}</div>;
+    return <ProjectBones />;
   }
 
   const { project, stats } = data;

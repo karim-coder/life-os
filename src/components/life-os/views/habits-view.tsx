@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useLifeOS } from "@/store/life-os";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "../layout";
+import { SkeletonBody } from "../skeletons";
 import { Icon } from "../icon";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -30,11 +31,11 @@ export function HabitsView() {
     <div className="space-y-6">
       <PageHeader
         title="Habits"
-        subtitle={data?.habits.length ? `${doneToday} of ${plural(data.habits.length, "habit")} done today.` : undefined}
+        subtitle={data?.habits.length ? `${doneToday} of ${plural(data.habits.length, "habit")} done today.` : isLoading ? "\u00a0" : undefined}
         actions={<Button size="sm" onClick={add}><Icon name="Plus" /> New habit</Button>}
       />
       {isLoading ? (
-        [0, 1, 2].map((i) => <div key={i} className="skeleton h-52 rounded-lg" />)
+        <SkeletonBody view="habits" />
       ) : !data?.habits.length ? (
         <EmptyState icon="Repeat" title="No habits yet" description="Start with one small thing you can do most days." action={{ label: "Add a habit", onClick: add }} />
       ) : (

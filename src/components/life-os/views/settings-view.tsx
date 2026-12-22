@@ -8,6 +8,7 @@ import { api, useSession } from "@/lib/hooks";
 import { notify } from "@/lib/toast";
 import { Icon } from "../icon";
 import { PageHeader, SectionCard } from "../layout";
+import { ViewSkeleton } from "../skeletons";
 import { requestNotificationPermission, sendNotification } from "../notifications";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,12 +41,7 @@ export function SettingsView() {
   const isDemo = !!session?.isDemo;
 
   if (!session) {
-    return (
-      <div className="space-y-6" aria-busy="true" aria-label="Loading settings">
-        <PageHeader title="Settings" />
-        {[0, 1, 2].map((i) => <div key={i} className="skeleton h-44 rounded-lg" />)}
-      </div>
-    );
+    return <ViewSkeleton view="settings" selectedProjectId={null} />;
   }
 
   return (
@@ -295,7 +291,7 @@ function AiSettings({ disabled }: { disabled: boolean }) {
     }
   }
 
-  if (!prefs) return <div className="skeleton h-32 rounded-lg" />;
+  if (!prefs) return <SectionCard title="AI"><div className="skeleton h-10 rounded" /></SectionCard>;
   const custom = prefs.aiProvider !== "z-ai-sdk";
   return (
     <SectionCard title="AI">

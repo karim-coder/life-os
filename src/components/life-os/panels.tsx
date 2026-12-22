@@ -9,6 +9,7 @@ import { useLifeOS } from "@/store/life-os";
 import { Button } from "@/components/ui/button";
 import { Icon } from "./icon";
 import { SectionCard } from "./layout";
+import { PanelBones } from "./skeletons";
 
 const money = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
@@ -46,7 +47,7 @@ function Bar({ value, color = "var(--primary)" }: { value: number; color?: strin
 const CADENCE: Record<string, number> = { "close friend": 14, family: 14, friend: 30, mentor: 45, colleague: 60, acquaintance: 90 };
 
 export function FollowUps() {
-  const { data } = useItems({ type: "contact", status: "active,done" });
+  const { data, isLoading } = useItems({ type: "contact", status: "active,done" });
   const update = useUpdateItem();
   const due = (data?.items ?? [])
     .map((c: any) => {
@@ -56,6 +57,7 @@ export function FollowUps() {
     .filter((c: any) => c.late >= 0)
     .sort((a: any, b: any) => b.late - a.late)
     .slice(0, 4);
+  if (isLoading) return <PanelBones rows={2} />;
   if (!due.length) return null;
   return (
     <SectionCard title="Time to catch up">
@@ -89,12 +91,13 @@ export function FollowUps() {
 }
 
 export function Reading({ full }: { full?: boolean }) {
-  const { data } = useItems({ type: "bookmark", status: "active,done" });
+  const { data, isLoading } = useItems({ type: "bookmark", status: "active,done" });
   const books = (data?.items ?? []).filter((b: any) => b.metadata?.medium === "book");
   const is = (status: string) => books.filter((b: any) => b.metadata?.status === status);
   const reading = is("reading");
   const queued = is("queued");
   const finished = books.filter((b: any) => b.metadata?.status === "finished" || b.status === "done");
+  if (isLoading) return <PanelBones rows={full ? 4 : 1} />;
   if (full ? !books.length : !reading.length) return null;
   const row = (b: any) => <Row key={b.id} item={b} note={b.metadata.author} end={b.metadata.rating > 0 && <span className="flex items-center gap-1 text-sm tabular-nums"><Icon name="Star" className="h-3.5 w-3.5 fill-now-fill text-now-fill" />{b.metadata.rating}</span>} />;
   return (
@@ -133,9 +136,10 @@ export function OnThisDay() {
 
 /** Income, costs and savings per month, whatever each item's own schedule is. */
 export function Money() {
-  const { data } = useInsights();
-  const { data: rows } = useItems({ type: "finance", status: "active" });
+  const { data, isLoading } = useInsights();
+  const { data: rows, isLoading: rowsLoading } = useItems({ type: "finance", status: "active" });
   const f = data?.finance;
+  if (isLoading || rowsLoading) return <div className="grid items-start gap-6 lg:grid-cols-2"><PanelBones rows={4} /><PanelBones rows={4} /></div>;
   if (!f || !rows?.items.length) return null;
   const costs = rows.items
     .filter((i: any) => i.metadata?.kind === "expense" && ["weekly", "monthly", "yearly"].includes(i.metadata?.recurring))
@@ -193,12 +197,13 @@ function SavingsGoal({ item }: { item: any }) {
 }
 
 export function Health() {
-  const { data } = useItems({ type: "symptom,medication,event", status: "active,done" });
+  const { data, isLoading } = useItems({ type: "symptom,medication,event", status: "active,done" });
   const items = data?.items ?? [];
   const of = (type: string) => items.filter((i: any) => i.type === type);
   const visits = of("event").filter((e: any) => e.domain?.key === "health" && e.scheduledAt && daysFromToday(e.scheduledAt) >= 0).sort((a: any, b: any) => +new Date(a.scheduledAt) - +new Date(b.scheduledAt));
   const meds = of("medication").filter((m: any) => m.status === "active");
   const symptoms = of("symptom").sort((a: any, b: any) => +new Date(b.scheduledAt || b.createdAt) - +new Date(a.scheduledAt || a.createdAt)).slice(0, 5);
+  if (isLoading) return <PanelBones rows={6} />;
   if (!visits.length && !meds.length && !symptoms.length) return null;
   return (
     <SectionCard title="Appointments, medication and symptoms">

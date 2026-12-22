@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useDomains, useItems } from "@/lib/hooks";
-import { DOMAIN_MAP, ITEM_TYPE_MAP } from "@/lib/constants";
+import { DOMAIN_MAP, ITEM_TYPE_MAP, type DomainKey } from "@/lib/constants";
 import { useLifeOS } from "@/store/life-os";
 import { Button } from "@/components/ui/button";
 import { EmptyState, FilterChip, PageHeader } from "../layout";
+import { SkeletonBody } from "../skeletons";
 import { ItemCard } from "../item-card";
 import { QuickLine } from "../quick-line";
 import { FollowUps, Health, Money, Reading } from "../panels";
@@ -66,7 +67,7 @@ export function DomainView({ domainKey }: { domainKey: string }) {
       {domainKey === "wealth" && <Money />}
 
       {isLoading ? (
-        <div className="grid gap-2 sm:grid-cols-2">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-20 rounded-lg" />)}</div>
+        <SkeletonBody view={domainKey as DomainKey} />
       ) : !all.length ? (
         <EmptyState icon={meta.icon} title={`Nothing in ${meta.name} yet`} description="Add a task above, or start with one of the buttons at the top." />
       ) : (

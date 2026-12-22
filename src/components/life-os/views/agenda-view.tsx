@@ -11,6 +11,7 @@ import { useLifeOS } from "@/store/life-os";
 import { Icon } from "../icon";
 import { CheckButton } from "../item-card";
 import { PageHeader } from "../layout";
+import { DayBones } from "../skeletons";
 import { WhenMenu } from "../when-menu";
 import { entryColor, entryTime, Stepper } from "./calendar-view";
 
@@ -38,7 +39,7 @@ export function AgendaView() {
         subtitle="Drag something to another day, or use its calendar button."
         actions={<Stepper label="week" today="This week" onToday={() => setStart(monday())} onStep={(n) => setStart(addDays(start, n * 7))} />}
       />
-      <div className={cn("grid gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-7", isLoading && "opacity-60")} aria-busy={isLoading}>
+      <div className={cn("grid gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-7")} aria-busy={isLoading}>
         {days.map(({ date, items }, i) => (
           <section
             key={+date}
@@ -55,6 +56,7 @@ export function AgendaView() {
                 <Icon name="Plus" />
               </button>
             </header>
+            {isLoading && <DayBones />}
             <ul className="space-y-1.5">
               {items.map((it) => {
                 const done = it.status === "done";

@@ -155,7 +155,7 @@
   inset: 0;
   content: "";
   transform: translateX(-100%);
-  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--foreground) 6%, transparent), transparent);
   animation: skeleton-shimmer 1.6s ease-in-out infinite;
 }
 
