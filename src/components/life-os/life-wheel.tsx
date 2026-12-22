@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { DOMAINS, type DomainKey } from "@/lib/constants";
+import { hue } from "@/lib/site-colors";
+import { cn } from "@/lib/utils";
 
 const TAU = Math.PI * 2;
 const at = (r: number, a: number) => `${(50 + r * Math.sin(a)).toFixed(2)} ${(50 - r * Math.cos(a)).toFixed(2)}`;
@@ -33,10 +35,13 @@ export function LifeWheel({
   counts,
   onSelect,
   className,
+  vivid,
 }: {
   counts: Partial<Record<DomainKey, number>>;
   onSelect?: (key: DomainKey) => void;
   className?: string;
+  /** Use the brighter colours of the public pages. */
+  vivid?: boolean;
 }) {
   const [active, setActive] = useState<DomainKey | null>(null);
   const max = Math.max(1, ...DOMAINS.map((d) => counts[d.key] ?? 0));
@@ -56,11 +61,12 @@ export function LifeWheel({
               onMouseEnter={() => setActive(d.key)}
               onMouseLeave={() => setActive(null)}
               onClick={() => onSelect?.(d.key)}
-              className={onSelect ? "cursor-pointer" : undefined}
+              className={cn(vivid && "vivid", onSelect && "cursor-pointer")}
+              style={vivid ? hue(d.key) : undefined}
               opacity={active && active !== d.key ? 0.35 : 1}
             >
               <path d={slice(i, IN, 48, 1.6)} fill="var(--muted)" />
-              {n > 0 && <path d={slice(i, IN, Math.max(outer, IN + 2), 1.6)} fill={d.color} />}
+              {n > 0 && <path d={slice(i, IN, Math.max(outer, IN + 2), 1.6)} fill={vivid ? "var(--vivid)" : d.color} />}
             </g>
           );
         })}
@@ -82,7 +88,7 @@ export function LifeWheel({
               onBlur={() => setActive(null)}
               className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-accent disabled:hover:bg-transparent"
             >
-              <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: d.color }} />
+              <span className={cn("size-2.5 shrink-0 rounded-[3px]", vivid && "vivid")} style={vivid ? { ...hue(d.key), background: "var(--vivid)" } : { background: d.color }} />
               <span className="flex-1 truncate">{d.short}</span>
               <span className="tabular-nums text-muted-foreground">{counts[d.key] ?? 0}</span>
             </button>

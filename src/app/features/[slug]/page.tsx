@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DemoButton } from "@/components/site/demo-button";
-import { Faq, JsonLd, Shot, SiteFooter, SiteHeader } from "@/components/site/chrome";
+import { Faq, ForkButton, JsonLd, Shot, SiteFooter, SiteHeader } from "@/components/site/chrome";
 import { FEATURES, featureBySlug } from "@/lib/features";
 import { faqJsonLd, pageMetadata, siteConfig } from "@/lib/seo";
+import { hue } from "@/lib/site-colors";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -32,21 +33,25 @@ export default async function FeaturePage({ params }: Props) {
     <>
       <JsonLd data={breadcrumb} />
       <JsonLd data={faqJsonLd(feature.faq)} />
-      <SiteHeader />
-      <main className="mx-auto max-w-6xl px-5 pb-20 pt-10 sm:px-8 lg:pt-14">
-        <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
-          <Link href="/" className="hover:underline">Life OS</Link> <span aria-hidden>/</span> <span aria-current="page">{feature.nav}</span>
-        </nav>
-        <h1 className="mt-6 max-w-3xl text-4xl font-semibold leading-[1.06] sm:text-5xl lg:text-6xl">{feature.h1}</h1>
-        <p className="mt-5 max-w-2xl text-lg text-muted-foreground">{feature.lede}</p>
-        <div className="mt-8"><DemoButton /></div>
-        <Shot name={feature.shot} alt={feature.alt} priority className="mt-12" />
+      <div className="flood" style={hue(feature.tone)}>
+        <SiteHeader />
+        <div className="mx-auto max-w-7xl px-5 pb-44 pt-6 sm:px-8 sm:pb-64 lg:pt-10">
+          <nav aria-label="Breadcrumb" className="text-sm font-medium">
+            <Link href="/" className="underline underline-offset-4">Life OS</Link> <span aria-hidden>/</span> <span aria-current="page">{feature.nav}</span>
+          </nav>
+          <h1 className="mt-6 max-w-4xl text-5xl font-bold leading-[0.95] tracking-[-0.035em] sm:text-7xl">{feature.h1}</h1>
+          <p className="mt-6 max-w-2xl text-lg font-medium leading-relaxed sm:text-xl">{feature.lede}</p>
+          <div className="mt-8 flex flex-wrap gap-3"><DemoButton className="ink-button" /><ForkButton outline /></div>
+        </div>
+      </div>
+      <main className="mx-auto max-w-7xl px-5 pb-20 sm:px-8">
+        <Shot name={feature.shot} alt={feature.alt} priority sizes="(min-width: 1280px) 1216px, 100vw" className="relative -mt-32 sm:-mt-48" />
 
         <dl className="mt-16 border-t border-border">
           {feature.sections.map((s) => (
             <div key={s.heading} className="grid gap-2 border-b border-border py-7 md:grid-cols-[1fr_1.4fr] md:gap-10">
-              <dt><h2 className="text-2xl font-semibold">{s.heading}</h2></dt>
-              <dd className="max-w-xl text-muted-foreground">{s.body}</dd>
+              <dt><h2 className="text-2xl font-bold sm:text-3xl">{s.heading}</h2></dt>
+              <dd className="max-w-xl text-lg text-muted-foreground">{s.body}</dd>
             </div>
           ))}
         </dl>
@@ -63,9 +68,9 @@ export default async function FeaturePage({ params }: Props) {
               const f = featureBySlug(slug)!;
               return (
                 <li key={slug}>
-                  <Link href={`/features/${slug}`} className="block h-full rounded-xl border border-border bg-card p-5 hover:border-ring">
-                    <span className="font-display text-lg font-semibold">{f.nav}</span>
-                    <span className="mt-1 block text-sm text-muted-foreground">{f.lede}</span>
+                  <Link href={`/features/${slug}`} style={hue(f.tone)} className="flood bright block h-full rounded-2xl p-6">
+                    <span className="font-display text-2xl font-bold">{f.nav}</span>
+                    <span className="mt-2 block">{f.lede}</span>
                   </Link>
                 </li>
               );

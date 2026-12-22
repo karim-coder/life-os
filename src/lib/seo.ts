@@ -18,7 +18,7 @@ export function pageMetadata({ title, description, path }: { title: string; desc
     alternates: { canonical: path },
     openGraph: {
       type: "website", url: path, siteName: siteConfig.name, title, description, locale: "en_US",
-      images: [{ url: "/og.png", width: 1200, height: 630, alt: "Life OS: your whole life in one place" }],
+      images: [{ url: "/og.png", width: 1200, height: 630, alt: "Life OS: your life, open source" }],
     },
     twitter: { card: "summary_large_image", title, description, images: ["/og.png"] },
   };

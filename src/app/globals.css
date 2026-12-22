@@ -401,3 +401,61 @@
   color: var(--foreground) !important;
   border-radius: 4px !important;
 }
+
+/* ─── Public pages ─── */
+
+/* A field of one domain's colour, with ink that stays readable on it. Set the
+   colour with hue() from lib/site-colors.ts. */
+.flood {
+  --field: oklch(var(--l) var(--c) var(--h));
+  --ink: oklch(0.21 0.035 var(--h));
+  background-color: var(--field);
+  color: var(--ink);
+  transition: background-color 500ms ease-out, color 500ms ease-out;
+}
+.dark .flood {
+  --field: oklch(0.215 calc(var(--c) * 0.2) var(--h));
+  --ink: oklch(0.87 calc(var(--c) * 0.8) var(--h));
+}
+/* Panels and chips that keep their full colour in the dark theme too. */
+.dark .flood.bright {
+  --field: oklch(calc(var(--l) - 0.06) var(--c) var(--h));
+  --ink: oklch(0.19 0.035 var(--h));
+}
+.flood :focus-visible,
+.flood:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.ink-button {
+  background-color: var(--ink);
+  color: var(--field);
+}
+.ink-button:hover {
+  background-color: color-mix(in oklab, var(--ink) 86%, var(--field));
+}
+.ink-outline {
+  border: 2px solid var(--ink);
+}
+.ink-outline:hover {
+  background-color: color-mix(in oklab, var(--ink) 10%, transparent);
+}
+/* The domain's colour at full strength, the same in both themes. */
+.vivid {
+  --vivid: oklch(calc(var(--l) - 0.07) calc(var(--c) + 0.03) var(--h));
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+}
+.arrive { animation: arrive 220ms ease-out; }
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arrive { animation: none; }
+  .flood { transition: none; }
+}

@@ -29,10 +29,18 @@ export async function setItemTags(userId: string, itemId: string, names: string[
   ]);
 }
 
-/** The eight life domains are shared reference data; create them on first use. */
+/** The life domains come from lib/constants.ts. Missing ones are created, and renamed or recoloured ones follow. */
 export async function ensureDomains() {
   const found = await db.domain.findMany({ orderBy: { order: "asc" } });
-  if (found.length >= DOMAINS.length) return found;
+  const byKey = new Map(found.map((d) => [d.key, d]));
+  const changed = DOMAINS.filter((d) => {
+    const row = byKey.get(d.key);
+    return row && (row.name !== d.name || row.color !== d.color || row.icon !== d.icon || row.description !== d.description || row.order !== d.order);
+  });
+  if (!changed.length && DOMAINS.every((d) => byKey.has(d.key))) return found;
+  for (const { key, name, description, icon, color, order } of changed) {
+    await db.domain.update({ where: { key }, data: { name, description, icon, color, order } });
+  }
   await db.domain.createMany({
     data: DOMAINS.map(({ key, name, description, icon, color, order }) => ({ key, name, description, icon, color, order })),
     skipDuplicates: true,

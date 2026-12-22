@@ -1,6 +1,6 @@
 # Life OS
 
-Your whole life, in one place. Life OS is an open-source personal operating system: tasks, habits, journal, calendar, money, people and notes in one web app, where anything can link to anything.
+Your life, open source. Life OS is an open-source personal operating system: tasks, habits, journal, calendar, money, people and notes in one web app, where anything can link to anything.
 
 **[Live site](https://life-os-me.vercel.app)** · **[Try the demo](https://life-os-me.vercel.app/login)** (one click, no sign-up) · **[Self-host it](#self-hosting)**
 
@@ -32,6 +32,12 @@ Your whole life, in one place. Life OS is an open-source personal operating syst
 - **Your data.** Private per account. Export to JSON, CSV, Markdown or `.ics`, and restore from JSON.
 - **Sign-in.** Email and password, optional two-factor codes, and QR sign-in for a second device.
 - **Optional AI.** Suggests where inbox items belong, using a provider you set up. Nothing is sent until you ask.
+
+### Make it yours
+
+The eight domains live in [`src/lib/constants.ts`](./src/lib/constants.ts). Change the names, icons or colours there and the menu, the wheel and the pages follow. Keep each `key` as it is, because saved items point to it. The [landing page](https://life-os-me.vercel.app/#yours) has an editor that writes the code for you.
+
+### Wanted
 
 Not there yet: offline use, file uploads, live calendar sync, currencies other than dollars, and end-to-end encryption.
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { useLifeOS } from "@/store/life-os";
 import { useSearch } from "@/lib/hooks";
 import { Icon } from "./icon";
@@ -13,17 +13,13 @@ import {
   PopoverAnchor,
   PopoverContent,
 } from "@/components/ui/popover";
-import { useTheme } from "next-themes";
-
-const emptySubscribe = () => () => {};
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function Topbar() {
   const { setQuickCaptureOpen, openItemDetail } = useLifeOS();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const { data } = useSearch(q);
-  const { resolvedTheme, setTheme } = useTheme();
 
   const results = data && q ? data : { items: [], projects: [], tags: [] };
 
@@ -107,16 +103,7 @@ export function Topbar() {
 
       <div className="ml-auto flex items-center gap-2">
         <FocusRunner />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9"
-          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-          disabled={!mounted}
-          aria-label={mounted && resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-        >
-          <Icon name={mounted && resolvedTheme === "dark" ? "Sun" : "Moon"} className="h-4 w-4" />
-        </Button>
+        <ThemeToggle className="hover:bg-accent" />
 
         <Button onClick={() => setQuickCaptureOpen(true)} className="hidden h-9 md:inline-flex">
           <Icon name="Plus" /> Quick add

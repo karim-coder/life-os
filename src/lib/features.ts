@@ -1,6 +1,10 @@
 // Copy for the public feature pages. Keep every claim true of the app.
+import type { DomainKey } from "./constants";
+
 export interface Feature {
   slug: string;
+  /** Which part of life lends the page its colour. */
+  tone: DomainKey;
   nav: string;
   title: string;
   description: string;
@@ -16,6 +20,7 @@ export interface Feature {
 export const FEATURES: Feature[] = [
   {
     slug: "task-manager",
+    tone: "time_action",
     nav: "Tasks and planning",
     title: "Open-source task manager and weekly planner | Life OS",
     description: "Plan your week with a free, open-source task manager. Type tasks in plain words, drag them between days, repeat them, and self-host the lot.",
@@ -37,6 +42,7 @@ export const FEATURES: Feature[] = [
   },
   {
     slug: "habit-tracker",
+    tone: "health",
     nav: "Habit tracker",
     title: "Open-source habit tracker you can self-host | Life OS",
     description: "A free, open-source habit tracker with streaks, a half-year grid and a look at how each habit relates to your mood. No ads. Self-host it if you like.",
@@ -58,6 +64,7 @@ export const FEATURES: Feature[] = [
   },
   {
     slug: "journal",
+    tone: "mind_soul",
     nav: "Journal and reviews",
     title: "Open-source journal app with mood tracking | Life OS",
     description: "Write a daily journal, track mood and energy, and review each day and week in a free, open-source journal app you can host yourself.",
@@ -79,6 +86,7 @@ export const FEATURES: Feature[] = [
   },
   {
     slug: "second-brain",
+    tone: "network",
     nav: "Notes and links",
     title: "Open-source second brain with linked notes | Life OS",
     description: "Link notes, tasks, journals, people and projects in an open-source second brain, then see the connections on a map. Export to Markdown any time.",
@@ -100,6 +108,7 @@ export const FEATURES: Feature[] = [
   },
   {
     slug: "focus-timer",
+    tone: "growth",
     nav: "Focus timer",
     title: "Focus timer linked to your tasks and habits | Life OS",
     description: "A free Pomodoro-style focus timer that ticks off a habit or works on a task for you. Set your own lengths, keep it running while you move around.",
@@ -119,6 +128,7 @@ export const FEATURES: Feature[] = [
   },
   {
     slug: "finance-tracker",
+    tone: "wealth",
     nav: "Money",
     title: "Simple open-source finance tracker | Life OS",
     description: "See what comes in, what goes out and what your subscriptions cost each month. A simple, open-source finance tracker with no bank login.",
@@ -140,6 +150,7 @@ export const FEATURES: Feature[] = [
   },
   {
     slug: "self-hosted",
+    tone: "admin",
     nav: "Self-hosting",
     title: "Self-hosted life organizer with Docker | Life OS",
     description: "Run Life OS on your own server with Docker or Bun and PostgreSQL. MIT licence, your data in your own database, full export at any time.",

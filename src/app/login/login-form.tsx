@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, type Session } from "@/lib/hooks";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -51,7 +52,8 @@ export function LoginForm({ qr, next, register }: { qr: string; next: string; re
   const alert = error && <p role="alert" className="text-sm text-destructive">{error}</p>;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background px-5 py-12">
+    <main className="relative flex min-h-dvh items-center justify-center bg-background px-5 py-12">
+      <ThemeToggle className="absolute right-4 top-4 hover:bg-accent" />
       <div className="w-full max-w-sm">
         <Link href="/" className="mb-8 inline-flex items-center gap-3 rounded">
           <Logo className="h-9 w-9" />

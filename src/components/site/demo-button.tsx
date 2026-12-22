@@ -1,16 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 /** Opens the shared demo account in one click. */
-export function DemoButton({ className, variant }: { className?: string; variant?: "default" | "outline" }) {
+export function DemoButton({ className }: { className?: string }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Button
-      size="lg"
-      variant={variant}
-      className={className}
+    <button
+      type="button"
+      className={cn("inline-flex h-12 items-center rounded-lg px-5 font-semibold disabled:opacity-60", className)}
       disabled={busy}
       onClick={async () => {
         setBusy(true);
@@ -24,6 +23,6 @@ export function DemoButton({ className, variant }: { className?: string; variant
       }}
     >
       {busy ? "Preparing the demo…" : "Try the demo"}
-    </Button>
+    </button>
   );
 }
