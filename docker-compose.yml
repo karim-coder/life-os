@@ -1,14 +1,32 @@
-version: '3.8'
-
 services:
-  life-os:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: lifeos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lifeos}
+      POSTGRES_DB: life_os
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lifeos -d life_os"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  app:
     build: .
     ports:
-      - "3000:3000"
-    volumes:
-      - ./db:/app/db
-      - ./.env:/app/.env
+      - "${PORT:-3000}:3000"
     environment:
-      - NODE_ENV=production
-      - DATABASE_URL=file:../db/custom.db
+      DATABASE_URL: postgresql://lifeos:${POSTGRES_PASSWORD:-lifeos}@db:5432/life_os
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env, for example with openssl rand -hex 32}
+      # A private copy has no use for a public demo account.
+      DISABLE_DEMO: ${DISABLE_DEMO:-true}
+      DISABLE_REGISTRATION: ${DISABLE_REGISTRATION:-false}
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  postgres:

@@ -1,7 +1,7 @@
 {
   "name": "life-os",
-  "version": "0.2.0",
-  "description": "An open-source personal operating system for tasks, notes, journals, habits, finances, and reflections.",
+  "version": "2.0.0",
+  "description": "Open-source personal operating system: tasks, habits, journal, calendar, money and notes in one place.",
   "private": true,
   "license": "MIT",
   "keywords": [
@@ -35,7 +35,7 @@
   "bugs": {
     "url": "https://github.com/karim-coder/life-os/issues"
   },
-  "homepage": "https://github.com/karim-coder/life-os#readme",
+  "homepage": "https://life-os-me.vercel.app",
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "prisma generate && next build",
@@ -94,5 +94,8 @@
     "tailwindcss": "^4",
     "tw-animate-css": "^1.3.5",
     "typescript": "^5"
+  },
+  "engines": {
+    "node": ">=20.9"
   }
 }

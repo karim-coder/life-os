@@ -1,29 +1,16 @@
-# Life OS Dockerfile
-FROM oven/bun:1 AS base
-
-# Install dependencies
+FROM node:22-slim
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/* && npm install -g bun@1.3
 WORKDIR /app
+
 COPY package.json bun.lock ./
+COPY prisma ./prisma
 RUN bun install --frozen-lockfile
 
-# Copy source
 COPY . .
-
-# Set environment
-ENV NODE_ENV=production
-ENV DATABASE_URL=file:../db/custom.db
-
-# Create db directory
-RUN mkdir -p /app/db && touch /app/db/custom.db
-
-# Generate Prisma client
-RUN bun run db:generate
-
-# Build the Next.js app
 RUN bun run build
 
-# Expose port
+ENV NODE_ENV=production
 EXPOSE 3000
-
-# Start
+# Creates or updates the tables, then starts. It stops rather than drop data.
 CMD ["sh", "-c", "bun run db:push && bun run start"]

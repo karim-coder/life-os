@@ -1,237 +1,127 @@
-# Life OS — Your Digital Brain
+# Life OS
 
-A comprehensive, open-source personal operating system that brings harmony, focus, and connection to every aspect of your life. Built with Next.js 16, TypeScript, Tailwind CSS, and Prisma.
+Your whole life, in one place. Life OS is an open-source personal operating system: tasks, habits, journal, calendar, money, people and notes in one web app, where anything can link to anything.
 
-Life OS is for people looking for an open-source second brain, self-hosted productivity app, personal knowledge management system, digital brain, habit tracker app, journal app, task manager, daily planner, goal tracker, focus timer, calendar planner, finance tracker, and connected life dashboard.
+**[Live site](https://life-os-me.vercel.app)** · **[Try the demo](https://life-os-me.vercel.app/login)** (one click, no sign-up) · **[Self-host it](#self-hosting)**
 
-## Live Demo
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./public/screenshots/today-dark.webp">
+  <img src="./public/screenshots/today-light.webp" alt="The Today page with tasks, the life wheel and a mood check-in">
+</picture>
 
-Try Life OS at [life-os-me.vercel.app](https://life-os-me.vercel.app/).
+| Week | Habits |
+| --- | --- |
+| <img src="./public/screenshots/week-light.webp" alt="Week view with tasks, bills and events"> | <img src="./public/screenshots/habits-light.webp" alt="Habits with streaks and a year grid"> |
 
-Demo account:
-- Email: `demo@gmail.com`
-- Password: `Password123`
+| Connections | Insights |
+| --- | --- |
+| <img src="./public/screenshots/connections-light.webp" alt="Map of linked projects and items"> | <img src="./public/screenshots/insights-light.webp" alt="Charts of mood, energy and habits"> |
 
-## Screenshots
+## What it does
 
-| Public landing page                                                              | Dashboard                                                                 |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| <img src="./public/screenshots/landing.jpg" alt="Life OS public landing page" /> | <img src="./public/screenshots/dashboard.jpeg" alt="Life OS dashboard" /> |
+- **Quick add.** Type `Pay rent friday 9am !high #home` and the date, time, priority and tag are picked out. Works from anywhere with `⌘K` or `Ctrl+K`.
+- **Tasks and week.** Group by when things are due, drag to reschedule, repeat daily to yearly, undo any move.
+- **Calendar.** Tasks, bills, events and birthdays together.
+- **Habits.** Streaks, a year grid, and catching up on days you forgot.
+- **Focus timer.** Keeps running while you move around, and logs the habit you attached.
+- **Journal and reviews.** A full-page editor that saves itself, mood and energy, daily and weekly reviews.
+- **Insights.** Mood, habits, money and projects, including your average mood with and without each habit.
+- **Links and connections.** Link any two items and see the result on a map.
+- **Money.** A typical month, subscriptions, upcoming bills and savings goals. No bank connection.
+- **Eight life domains.** Each with its own page: action, network, admin, growth, wealth, joy, health and mind.
+- **Your data.** Private per account. Export to JSON, CSV, Markdown or `.ics`, and restore from JSON.
+- **Sign-in.** Email and password, optional two-factor codes, and QR sign-in for a second device.
+- **Optional AI.** Suggests where inbox items belong, using a provider you set up. Nothing is sent until you ask.
 
-| Digital Brain graph                                                                   | Insights                                                                    |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| <img src="./public/screenshots/brain-graph.jpeg" alt="Life OS digital brain graph" /> | <img src="./public/screenshots/insight.jpeg" alt="Life OS insights view" /> |
+Not there yet: offline use, file uploads, live calendar sync, currencies other than dollars, and end-to-end encryption.
 
-## ✨ Features
+## Self-hosting
 
-### The Digital Brain
-
-Everything is an interconnected "node" — tasks, notes, journals, habits, finances, contacts, ideas, goals, and more. Bi-directional linking means your data comes alive.
-
-- **17 item types** with type-aware UI (tasks, journals, habits, finances, contacts, books, movies, etc.)
-- **Bi-directional linking** — connect any item to any other item
-- **Brain Graph** — visual force-directed network of your interconnected life
-- **8 life domains** — Mind & Soul, Time & Action, Health, Wealth, Network, Growth, Creativity, Admin
-
-### Master Calendar
-
-One calendar that auto-aggregates anything with a date — tasks, bills, appointments, birthdays. Toggle layers to view your life through different lenses.
-
-### Quick Capture (⌘K)
-
-Capture a thought instantly without deciding where it belongs. Process your inbox later with bulk actions or AI-powered Smart Inbox Processing.
-
-### Focus Timer
-
-Pomodoro timer with custom durations, sound on completion, and automatic habit logging. Connect a focus session to a habit like "Read 20 pages" and it auto-logs when the timer ends.
-
-### Rich Journal Editor
-
-Full-page WYSIWYG editor with formatting toolbar, live word count, mood tracking, and auto-save drafts. Your thoughts deserve more than a text box.
-
-### Reviews & Reflections
-
-Daily and weekly guided reflections with mood/energy tracking, wins, challenges, gratitude, and priorities. The dashboard gently prompts you when it's time to reflect.
-
-### Insights Dashboard
-
-Mood trends, habit consistency heatmaps, 30-day activity flow, financial health, and project progress — all visualized.
-
-### Sanctuary
-
-A calm space for guided breathing exercises, daily affirmations, and life visions.
-
-### Authentication
-
-- Email/password registration and login
-- Optional 2FA (TOTP) — off by default, toggle in Settings
-- QR code login — sign in on another device by scanning a QR code from Settings
-- Protected routes via middleware
-
-### AI Features (Optional)
-
-- **Smart Inbox Processing** — AI suggests type, domain, and project for inbox items
-- Configurable AI provider: Z.AI SDK (default, free), OpenAI-compatible (OpenAI, Groq, Together, etc.), or custom endpoint
-- Can be turned on/off in Settings
-
-### PWA Support
-
-Installable on desktop and mobile. Works as a standalone app.
-
-### More
-
-- Keyboard shortcuts (⌘K capture, ⌘P command palette, g+key Vim navigation, ? for help)
-- Browser notifications for overdue tasks
-- Onboarding flow for new users
-- Full data backup/restore (JSON export/import)
-- CSV export for finances, reviews, and all items
-- Recurring task automation (advances due dates, resets stale streaks)
-- Dark mode with system theme detection
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-- Node.js 18+ or Bun
-- A database (SQLite by default, PostgreSQL optional)
-
-### Installation
+### With Docker
 
 ```bash
-# Clone the repository
 git clone https://github.com/karim-coder/life-os.git
 cd life-os
-
-# Install dependencies
-bun install
-
-# Set up the database
-cp .env.example .env
-bun run db:push
-
-# Optional: add sample data
-bun run src/lib/seed.ts
-
-# Start the development server
-bun run dev
+echo "SESSION_SECRET=$(openssl rand -hex 32)" > .env
+docker compose up -d
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and create an account.
+Open <http://localhost:3000> and create your account. PostgreSQL is included and its data lives in a Docker volume. Once everyone has an account, add `DISABLE_REGISTRATION=true` to `.env` and run `docker compose up -d` again.
 
-### Using a Cloud Database (Neon / Supabase)
+For access from outside your home, put it behind HTTPS. The included `Caddyfile` is a starting point.
 
-1. Create a free PostgreSQL database on [Neon](https://neon.tech) or [Supabase](https://supabase.com)
-2. Update your `.env` file:
-   ```env
-   DATABASE_URL=postgresql://user:pass@host/dbname
-   ```
-3. Update `prisma/schema.prisma` — change the provider from `sqlite` to `postgresql`:
-   ```prisma
-   datasource db {
-     provider = "postgresql"
-     url      = env("DATABASE_URL")
-   }
-   ```
-4. Run `bun run db:push`
+### Without Docker
 
-## 📖 Documentation
-
-### Architecture
-
-- **Framework**: Next.js 16 with App Router
-- **Language**: TypeScript 5
-- **Styling**: Tailwind CSS 4 + shadcn/ui
-- **Database**: Prisma ORM (SQLite or PostgreSQL)
-- **State**: Zustand (client) + TanStack Query (server)
-- **Auth**: Custom session-based with optional TOTP 2FA
-- **AI**: Z.AI SDK (default) or any OpenAI-compatible API
-
-### Project Structure
-
-```
-src/
-├── app/                    # Next.js App Router
-│   ├── api/                # API routes (items, projects, auth, ai, etc.)
-│   ├── app/                # Authenticated Life OS interface
-│   ├── login/              # Authentication page
-│   └── page.tsx            # Public landing page
-├── components/
-│   ├── life-os/            # Core app components
-│   │   ├── views/          # Dashboard, Inbox, Calendar, Focus, etc.
-│   │   ├── item-card.tsx   # Universal item card
-│   │   ├── item-editor.tsx # Create/edit dialog
-│   │   └── ...
-│   └── ui/                 # shadcn/ui components
-├── lib/                    # Utilities, hooks, auth, constants
-├── store/                  # Zustand store
-└── prisma/                 # Database schema
-```
-
-### Keyboard Shortcuts
-
-| Shortcut     | Action          |
-| ------------ | --------------- |
-| `⌘K`         | Quick Capture   |
-| `⌘P`         | Command Palette |
-| `/`          | Focus search    |
-| `?`          | Show shortcuts  |
-| `g` then `d` | Dashboard       |
-| `g` then `i` | Inbox           |
-| `g` then `c` | Calendar        |
-| `g` then `f` | Focus           |
-| `g` then `p` | Projects        |
-| `g` then `g` | Brain Graph     |
-| `g` then `r` | Reviews         |
-| `g` then `s` | Insights        |
-| `g` then `n` | Sanctuary       |
-
-## 🐳 Docker
+You need [Bun](https://bun.sh), Node.js 20.9 or newer, and PostgreSQL.
 
 ```bash
-# Build and run
-docker-compose up -d
-
-# Or build manually
-docker build -t life-os .
-docker run -p 3000:3000 -v $(pwd)/db:/app/db life-os
+git clone https://github.com/karim-coder/life-os.git
+cd life-os
+bun install
+cp .env.example .env      # then set DATABASE_URL and SESSION_SECRET
+bun run db:push
+bun run dev               # or: bun run build && bun run start
 ```
 
-## 🔧 Configuration
+### On Vercel
 
-### Environment Variables
+Import the repository, then set `DATABASE_URL` (Neon and Supabase both work) and `SESSION_SECRET`. The build creates and updates the tables.
 
-See [`.env.example`](.env.example) for all available options.
+### Settings
 
-### AI Provider Setup
+| Variable | Needed | What it does |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection |
+| `SESSION_SECRET` | In production | Signs sign-in cookies. Use `openssl rand -hex 32` |
+| `DISABLE_DEMO` | No | `true` turns off the shared demo account. Already on in Docker |
+| `DISABLE_REGISTRATION` | No | `true` stops new sign-ups |
+| `NEXT_PUBLIC_SITE_URL` | No | Public address for search engines and link previews. Read at build time |
 
-1. Go to Settings → AI Features
-2. Choose your provider:
-   - **Z.AI SDK** — free, no config needed
-   - **OpenAI-compatible** — enter API key, base URL, and model
-   - **Custom** — enter custom endpoint details
-3. Toggle individual AI features on/off
+AI providers are set up inside the app, under Settings. OpenAI-compatible services and local servers such as Ollama work with a base URL. The Z.AI option needs a `.z-ai-config` file on the server.
 
-## 🤝 Contributing
+## Upgrading from version 1
 
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Version 1 did not tie data to an account, so **anyone who could reach a copy could read everything in it**. Please upgrade.
 
-## 🔎 GitHub Discoverability
+1. Export a backup from Settings.
+2. Set a strong `SESSION_SECRET`. Production refuses the example value.
+3. Run `bun run db:push`, then start the new version. Everyone has to sign in again.
+4. If the copy has one account, your old data is attached to it when you sign in. If it has several, old data stays hidden until you say whose it is:
 
-Recommended repository topics: `life-os`, `second-brain`, `digital-brain`, `personal-knowledge-management`, `productivity`, `self-hosted`, `habit-tracker`, `journal-app`, `task-manager`, `calendar-planner`, `finance-tracker`, `goal-tracker`, `focus-timer`, `knowledge-graph`, `nextjs`, `prisma`, `pwa`.
+```bash
+bun run db:claim                    # shows how much has no owner
+bun run db:claim you@example.com    # gives all of it to that account
+```
 
-## 📄 License
+## Development
 
-This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
+| Command | What it does |
+| --- | --- |
+| `bun run dev` | Start on port 3000 |
+| `bun run lint`, `bun run typecheck` | Check the code |
+| `bun run test` | Run the tests. `DATABASE_URL` must point to a database with `test` or `scratch` in its name |
+| `bun run db:seed you@example.com` | Add sample data to an empty account |
 
-## 🙏 Acknowledgments
+```
+prisma/              Database schema
+scripts/             Seed and claim commands
+src/app/             Pages and API routes
+src/components/      life-os (the app), site (public pages), ui (shadcn/ui)
+src/lib/             Sessions, ownership, dates, quick-add parser, exports
+src/store/           Client state
+tests/               API, date and parser tests
+```
 
-- [Next.js](https://nextjs.org) — React framework
-- [shadcn/ui](https://ui.shadcn.com) — UI components
-- [Prisma](https://prisma.io) — Database ORM
-- [MDXEditor](https://mdxeditor.dev) — WYSIWYG editor
-- [Framer Motion](https://framer.com/motion) — Animations
-- [Z.AI](https://z.ai) — AI SDK
+Built with Next.js 16, React 19, TypeScript, Tailwind CSS 4, Prisma and TanStack Query.
 
----
+Every data route goes through `withUser` in `src/lib/route.ts`. Always filter by its `userId`.
 
-Made with 💚 for people who want to live with intention.
+Press `?` in the app for keyboard shortcuts.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](LICENSE)
