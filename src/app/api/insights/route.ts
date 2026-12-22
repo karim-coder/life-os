@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { ok, parseListMeta, parseMeta } from "@/lib/api";
 import { withUser } from "@/lib/route";
+import { moodPatterns } from "@/lib/patterns";
 import { currentStreak, dayStart, habitDay, localDay, shiftDay, tzOffset } from "@/lib/days";
 
 export const dynamic = "force-dynamic";
@@ -15,8 +16,8 @@ export const GET = withUser(async (req, { userId }) => {
   const today = localDay(now, tz);
   const since = dayStart(shiftDay(today, -29), tz);
 
-  const [reviews, habits, financeRows, items, projects] = await Promise.all([
-    db.review.findMany({ where: { userId, date: { gte: since } }, orderBy: { date: "asc" } }),
+  const [recentReviews, habits, financeRows, items, projects] = await Promise.all([
+    db.review.findMany({ where: { userId, date: { gte: dayStart(shiftDay(today, -89), tz) } }, orderBy: { date: "asc" } }),
     db.item.findMany({
       where: { userId, type: "habit", status: "active" },
       include: { habitLogs: { orderBy: { date: "desc" }, take: 400, select: { date: true } } },
@@ -31,6 +32,13 @@ export const GET = withUser(async (req, { userId }) => {
       include: { items: { where: { type: "task" }, select: { status: true, dueDate: true } } },
     }),
   ]);
+
+  const reviews = recentReviews.filter((r) => r.date >= since);
+  const moods = new Map(recentReviews.filter((r) => r.mood).map((r) => [localDay(r.date, tz), r.mood!]));
+  const patterns = moodPatterns(moods, habits.map((h) => {
+    const days = h.habitLogs.map((l) => habitDay(l.date)).sort();
+    return { id: h.id, title: h.title, since: days[0] ?? today, days };
+  })).slice(0, 4);
 
   const moodTrend = reviews
     .filter((r) => r.mood || r.energy)
@@ -93,6 +101,7 @@ export const GET = withUser(async (req, { userId }) => {
 
   return ok({
     moodTrend,
+    patterns,
     habitMatrix,
     finance: {
       income,

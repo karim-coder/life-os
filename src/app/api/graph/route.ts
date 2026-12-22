@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { ok } from "@/lib/api";
-import { ITEM_TYPE_MAP } from "@/lib/constants";
+import { DOMAIN_MAP } from "@/lib/constants";
 import { withUser } from "@/lib/route";
 
 export const dynamic = "force-dynamic";
@@ -74,7 +74,8 @@ export const GET = withUser(async (req, { userId }) => {
         type: it.type,
         title: it.title,
         status: it.status,
-        color: ITEM_TYPE_MAP[it.type]?.color || "#71717a",
+        color: DOMAIN_MAP[it.domain?.key ?? ""]?.color ?? "#7d8580",
+        domain: it.domain?.key ?? null,
         domainId: it.domainId,
         projectId: it.projectId,
         projectName: it.project?.name,

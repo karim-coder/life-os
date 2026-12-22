@@ -49,7 +49,7 @@ export const POST = withUser(async (req, { user, userId }) => {
   const itemIds = remap(rows(body, "items"));
 
   const projects = rows(body, "projects").map((p) => ({
-    ...projectFields({ ...p, color: p.color ?? "#71717a" }),
+    ...projectFields({ ...p, color: p.color ?? "#7d8580" }),
     id: projectIds.get(p.id)!, userId, domainId: domainId(p.domainId),
     completedAt: when(p.completedAt), createdAt: when(p.createdAt), updatedAt: when(p.updatedAt),
   })) as any[];
@@ -75,7 +75,7 @@ export const POST = withUser(async (req, { user, userId }) => {
     if (typeof t.name !== "string") continue;
     if (!tagIdByName.has(t.name)) {
       tagIdByName.set(t.name, randomUUID());
-      tags.push({ id: tagIdByName.get(t.name), userId, name: t.name.slice(0, 50), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : "#71717a" });
+      tags.push({ id: tagIdByName.get(t.name), userId, name: t.name.slice(0, 50), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : "#7d8580" });
     }
     tagIds.set(t.id, tagIdByName.get(t.name)!);
   }

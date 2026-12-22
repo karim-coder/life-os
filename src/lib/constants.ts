@@ -20,42 +20,17 @@ export interface DomainMeta {
   order: number;
 }
 
+// Colours and order are chosen together: neighbours stay distinguishable on the
+// life wheel for colour-blind readers, on both the light and the dark surface.
 export const DOMAINS: DomainMeta[] = [
-  {
-    key: "mind_soul",
-    name: "Mind & Soul",
-    short: "Mind",
-    description: "Core values, visions, fears, affirmations, therapy notes, meditation.",
-    icon: "Compass",
-    color: "#a78bfa",
-    order: 0,
-  },
   {
     key: "time_action",
     name: "Time & Action",
     short: "Action",
     description: "Tasks, habits, routines, deep work blocks, bucket lists.",
     icon: "Hourglass",
-    color: "#f59e0b",
-    order: 1,
-  },
-  {
-    key: "health",
-    name: "Health & Body",
-    short: "Health",
-    description: "Sleep, fitness, nutrition, symptoms, medications, appointments.",
-    icon: "HeartPulse",
-    color: "#f43f5e",
-    order: 2,
-  },
-  {
-    key: "wealth",
-    name: "Wealth & Career",
-    short: "Wealth",
-    description: "Income, expenses, subscriptions, bills, savings goals, career.",
-    icon: "TrendingUp",
-    color: "#10b981",
-    order: 3,
+    color: "#b37601",
+    order: 0,
   },
   {
     key: "network",
@@ -63,26 +38,8 @@ export const DOMAINS: DomainMeta[] = [
     short: "Network",
     description: "Contacts, important dates, interaction logs, follow-ups, gifts, pets.",
     icon: "Users",
-    color: "#06b6d4",
-    order: 4,
-  },
-  {
-    key: "growth",
-    name: "Growth",
-    short: "Growth",
-    description: "Reading list, courses, skill building, saved articles, takeaways.",
-    icon: "BookOpen",
-    color: "#3b82f6",
-    order: 5,
-  },
-  {
-    key: "creativity",
-    name: "Creativity & Joy",
-    short: "Joy",
-    description: "Idea vault, side projects, media log, hobbies, travel, events.",
-    icon: "Palette",
-    color: "#ec4899",
-    order: 6,
+    color: "#128bac",
+    order: 1,
   },
   {
     key: "admin",
@@ -90,7 +47,52 @@ export const DOMAINS: DomainMeta[] = [
     short: "Admin",
     description: "Document vault, home maintenance, inventory, grocery lists, recipes.",
     icon: "Home",
-    color: "#71717a",
+    color: "#8e921c",
+    order: 2,
+  },
+  {
+    key: "growth",
+    name: "Growth",
+    short: "Growth",
+    description: "Reading list, courses, skill building, saved articles, takeaways.",
+    icon: "BookOpen",
+    color: "#3c77cc",
+    order: 3,
+  },
+  {
+    key: "wealth",
+    name: "Wealth & Career",
+    short: "Wealth",
+    description: "Income, expenses, subscriptions, bills, savings goals, career.",
+    icon: "TrendingUp",
+    color: "#2ca962",
+    order: 4,
+  },
+  {
+    key: "creativity",
+    name: "Creativity & Joy",
+    short: "Joy",
+    description: "Idea vault, side projects, media log, hobbies, travel, events.",
+    icon: "Palette",
+    color: "#9a5783",
+    order: 5,
+  },
+  {
+    key: "health",
+    name: "Health & Body",
+    short: "Health",
+    description: "Sleep, fitness, nutrition, symptoms, medications, appointments.",
+    icon: "HeartPulse",
+    color: "#e56e73",
+    order: 6,
+  },
+  {
+    key: "mind_soul",
+    name: "Mind & Soul",
+    short: "Mind",
+    description: "Core values, visions, fears, affirmations, therapy notes, meditation.",
+    icon: "Compass",
+    color: "#6c5bc5",
     order: 7,
   },
 ];
@@ -121,6 +123,7 @@ export type ItemType =
 export interface ItemTypeMeta {
   type: ItemType;
   name: string;
+  plural: string;
   icon: string;
   color: string;
   hasDate?: boolean;
@@ -128,23 +131,23 @@ export interface ItemTypeMeta {
 }
 
 export const ITEM_TYPES: ItemTypeMeta[] = [
-  { type: "task", name: "Task", icon: "CheckSquare", color: "#f59e0b", hasDate: true, completable: true },
-  { type: "note", name: "Note", icon: "StickyNote", color: "#eab308" },
-  { type: "journal", name: "Journal", icon: "BookHeart", color: "#a78bfa", hasDate: true },
-  { type: "habit", name: "Habit", icon: "Repeat", color: "#10b981" },
-  { type: "event", name: "Event", icon: "Calendar", color: "#06b6d4", hasDate: true },
-  { type: "finance", name: "Finance", icon: "Wallet", color: "#10b981", hasDate: true },
-  { type: "contact", name: "Contact", icon: "User", color: "#06b6d4" },
-  { type: "idea", name: "Idea", icon: "Lightbulb", color: "#ec4899" },
-  { type: "goal", name: "Goal", icon: "Target", color: "#f43f5e", hasDate: true },
-  { type: "document", name: "Document", icon: "FileText", color: "#71717a" },
-  { type: "bookmark", name: "Bookmark", icon: "Bookmark", color: "#3b82f6" },
-  { type: "milestone", name: "Milestone", icon: "Flag", color: "#f59e0b", hasDate: true, completable: true },
-  { type: "routine", name: "Routine", icon: "ListChecks", color: "#eab308" },
-  { type: "symptom", name: "Symptom", icon: "Thermometer", color: "#f43f5e", hasDate: true },
-  { type: "medication", name: "Medication", icon: "Pill", color: "#f43f5e", hasDate: true },
-  { type: "affirmation", name: "Affirmation", icon: "Heart", color: "#a78bfa" },
-  { type: "vision", name: "Vision", icon: "Eye", color: "#a78bfa" },
+  { type: "task", name: "Task", plural: "Tasks", icon: "CheckSquare", color: "#b37601", hasDate: true, completable: true },
+  { type: "note", name: "Note", plural: "Notes", icon: "StickyNote", color: "#8e921c" },
+  { type: "journal", name: "Journal", plural: "Journal", icon: "BookHeart", color: "#6c5bc5", hasDate: true },
+  { type: "habit", name: "Habit", plural: "Habits", icon: "Repeat", color: "#2ca962" },
+  { type: "event", name: "Event", plural: "Events", icon: "Calendar", color: "#128bac", hasDate: true },
+  { type: "finance", name: "Finance", plural: "Money", icon: "Wallet", color: "#2ca962", hasDate: true },
+  { type: "contact", name: "Contact", plural: "Contacts", icon: "User", color: "#128bac" },
+  { type: "idea", name: "Idea", plural: "Ideas", icon: "Lightbulb", color: "#9a5783" },
+  { type: "goal", name: "Goal", plural: "Goals", icon: "Target", color: "#e56e73", hasDate: true },
+  { type: "document", name: "Document", plural: "Documents", icon: "FileText", color: "#7d8580" },
+  { type: "bookmark", name: "Bookmark", plural: "Books, films and links", icon: "Bookmark", color: "#3c77cc" },
+  { type: "milestone", name: "Milestone", plural: "Milestones", icon: "Flag", color: "#b37601", hasDate: true, completable: true },
+  { type: "routine", name: "Routine", plural: "Routines", icon: "ListChecks", color: "#8e921c" },
+  { type: "symptom", name: "Symptom", plural: "Symptoms", icon: "Thermometer", color: "#e56e73", hasDate: true },
+  { type: "medication", name: "Medication", plural: "Medication", icon: "Pill", color: "#e56e73", hasDate: true },
+  { type: "affirmation", name: "Affirmation", plural: "Affirmations", icon: "Heart", color: "#6c5bc5" },
+  { type: "vision", name: "Vision", plural: "Visions", icon: "Eye", color: "#6c5bc5" },
 ];
 
 export const ITEM_TYPE_MAP: Record<string, ItemTypeMeta> = Object.fromEntries(
@@ -154,26 +157,26 @@ export const ITEM_TYPE_MAP: Record<string, ItemTypeMeta> = Object.fromEntries(
 export type ItemStatus = "inbox" | "active" | "done" | "archived" | "snoozed";
 
 export const STATUS_META: Record<ItemStatus, { name: string; color: string }> = {
-  inbox: { name: "Inbox", color: "#71717a" },
-  active: { name: "Active", color: "#10b981" },
-  done: { name: "Done", color: "#3b82f6" },
-  archived: { name: "Archived", color: "#71717a" },
-  snoozed: { name: "Snoozed", color: "#f59e0b" },
+  inbox: { name: "Inbox", color: "#7d8580" },
+  active: { name: "Active", color: "#2ca962" },
+  done: { name: "Done", color: "#3c77cc" },
+  archived: { name: "Archived", color: "#7d8580" },
+  snoozed: { name: "Snoozed", color: "#b37601" },
 };
 
 export const PRIORITY_META = [
-  { value: 0, name: "None", color: "#71717a" },
-  { value: 1, name: "Low", color: "#3b82f6" },
-  { value: 2, name: "Medium", color: "#eab308" },
-  { value: 3, name: "High", color: "#f59e0b" },
-  { value: 4, name: "Urgent", color: "#f43f5e" },
+  { value: 0, name: "None", color: "#7d8580" },
+  { value: 1, name: "Low", color: "#3c77cc" },
+  { value: 2, name: "Medium", color: "#8e921c" },
+  { value: 3, name: "High", color: "#b37601" },
+  { value: 4, name: "Urgent", color: "#e56e73" },
 ];
 
 export const ENERGY_META = [
-  { value: 0, name: "—", color: "#71717a" },
-  { value: 1, name: "Low", color: "#3b82f6" },
-  { value: 2, name: "Medium", color: "#eab308" },
-  { value: 3, name: "High", color: "#f43f5e" },
+  { value: 0, name: "—", color: "#7d8580" },
+  { value: 1, name: "Low", color: "#3c77cc" },
+  { value: 2, name: "Medium", color: "#8e921c" },
+  { value: 3, name: "High", color: "#e56e73" },
 ];
 
 export const REVIEW_PROMPTS = {

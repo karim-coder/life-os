@@ -36,6 +36,7 @@ export function withUser(handler: UserHandler) {
 export function toErrorResponse(e: unknown) {
   if (e instanceof InputError) return bad(e.message, e.status);
   if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") return notFound();
+  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return bad("That already exists", 409);
   if (e instanceof Prisma.PrismaClientValidationError) return bad("Invalid input");
   console.error(e);
   return bad("Something went wrong", 500);

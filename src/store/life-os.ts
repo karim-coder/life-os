@@ -2,42 +2,26 @@
 
 import { create } from "zustand";
 
-export type ViewKey =
-  | "dashboard"
-  | "inbox"
-  | "calendar"
-  | "projects"
-  | "reviews"
-  | "all"
-  | "focus"
-  | "insights"
-  | "graph"
-  | "agenda"
-  | "sanctuary"
-  | "journal"
-  | "settings"
-  | "mind_soul"
-  | "time_action"
-  | "health"
-  | "wealth"
-  | "network"
-  | "growth"
-  | "creativity"
-  | "admin";
+import type { Place, ViewKey } from "@/lib/routes";
+
+export type { ViewKey };
 
 interface LifeOSState {
+  /** False until the address bar has been read. */
+  ready: boolean;
   view: ViewKey;
   selectedProjectId: string | null;
   quickCaptureOpen: boolean;
   itemDetailId: string | null;
   itemEditorOpen: boolean;
-  itemEditorSeed: Partial<{ id: string; type: string; projectId: string; domainId: string; title: string }> | null;
+  itemEditorSeed: Record<string, any> | null;
   commandOpen: boolean;
   calendarLayers: string[];
   calendarLayerMode: "type" | "domain";
   journalEditId: string | null;
 
   setView: (v: ViewKey) => void;
+  goTo: (place: Place) => void;
   openProject: (id: string) => void;
   setQuickCaptureOpen: (v: boolean) => void;
   openItemDetail: (id: string) => void;
@@ -51,6 +35,7 @@ interface LifeOSState {
 }
 
 export const useLifeOS = create<LifeOSState>((set) => ({
+  ready: false,
   view: "dashboard",
   selectedProjectId: null,
   quickCaptureOpen: false,
@@ -59,11 +44,12 @@ export const useLifeOS = create<LifeOSState>((set) => ({
   itemEditorSeed: null,
   commandOpen: false,
   calendarLayers: [],
-  calendarLayerMode: "type",
+  calendarLayerMode: "domain",
   journalEditId: null,
 
-  setView: (v) => set({ view: v, selectedProjectId: null }),
-  openProject: (id) => set({ view: "projects", selectedProjectId: id }),
+  setView: (v) => set({ view: v, selectedProjectId: null, journalEditId: null, itemDetailId: null }),
+  goTo: (place) => set({ ...place, ready: true }),
+  openProject: (id) => set({ view: "projects", selectedProjectId: id, itemDetailId: null }),
   setQuickCaptureOpen: (v) => set({ quickCaptureOpen: v }),
   openItemDetail: (id) => set({ itemDetailId: id }),
   closeItemDetail: () => set({ itemDetailId: null }),

@@ -267,11 +267,28 @@ export function useSearch(q: string) {
 
 // ── Habit logs ──
 export function useToggleHabit() {
+  const qc = useQueryClient();
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; date?: string; value?: number; done?: boolean }) =>
+    mutationFn: ({ id, ...body }: { id: string; date: string; done: boolean; value?: number }) =>
       jfetch<any>(`/api/items/${id}/habit-logs`, { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: refresh,
+    // Ticks show at once; streaks follow when the server answers.
+    onMutate: async ({ id, date, done }) => {
+      await Promise.all([qc.cancelQueries({ queryKey: ["habits"] }), qc.cancelQueries({ queryKey: qk.stats })]);
+      qc.setQueryData<{ today: string; habits: Habit[] }>(["habits"], (old) => old && {
+        ...old,
+        habits: old.habits.map((h) => h.id !== id ? h : { ...h, days: done ? [...h.days, date] : h.days.filter((d) => d !== date) }),
+      });
+      qc.setQueryData<any>(qk.stats, (old: any) => old && {
+        ...old,
+        habitStats: old.habitStats.map((h: any) => h.id !== id ? h : {
+          ...h,
+          doneToday: date === old.today ? done : h.doneToday,
+          week: h.week.map((d: any) => (d.day === date ? { ...d, done } : d)),
+        }),
+      });
+    },
+    onSettled: refresh,
   });
 }
 

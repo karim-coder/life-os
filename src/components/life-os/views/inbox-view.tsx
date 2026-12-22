@@ -1,260 +1,182 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLifeOS } from "@/store/life-os";
-import { useInbox, useUpdateItem, useDeleteItem, useDomains, useProjects } from "@/lib/hooks";
-import { Icon } from "../icon";
-import { PageHeader, EmptyState } from "../layout";
-import { ItemCard } from "../item-card";
+import { api, useDeleteItem, useDomains, useInbox, useProjects, useUpdateItem } from "@/lib/hooks";
+import { DOMAIN_MAP, ITEM_TYPES, ITEM_TYPE_MAP } from "@/lib/constants";
+import { onDay } from "@/lib/dates";
+import { notify, toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
-import { ITEM_TYPE_MAP, ITEM_TYPES, DOMAINS } from "@/lib/constants";
-import { notify } from "@/lib/toast";
-import { motion, AnimatePresence } from "framer-motion";
+import { Icon } from "../icon";
+import { EmptyState, PageHeader } from "../layout";
+import { ItemCard } from "../item-card";
+import { QuickLine } from "../quick-line";
+import { WhenMenu } from "../when-menu";
+
+const plural = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
+const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
 export function InboxView() {
   const { data, isLoading } = useInbox();
-  const { openItemDetail, openItemEditor, setQuickCaptureOpen } = useLifeOS();
+  const openItemEditor = useLifeOS((s) => s.openItemEditor);
   const update = useUpdateItem();
   const del = useDeleteItem();
   const { data: domData } = useDomains();
   const { data: projData } = useProjects();
-
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [aiSuggestions, setAiSuggestions] = useState<Record<string, any>>({});
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiEnabled, setAiEnabled] = useState(true);
-  const items = data?.items || [];
+  const [suggestions, setSuggestions] = useState<Record<string, any>>({});
+  const [thinking, setThinking] = useState(false);
+  const [aiOn, setAiOn] = useState(false);
 
-  // Check AI preferences
+  const items = data?.items ?? [];
+  const chosen = items.filter((i) => selected.has(i.id));
+  const domains = domData?.domains ?? [];
+  const projects = projData?.projects ?? [];
+
   useEffect(() => {
-    fetch("/api/preferences").then(r => r.json()).then(d => {
-      setAiEnabled(d.aiEnabled && d.aiSmartInbox);
-    }).catch(() => {});
+    api("/api/preferences").then((p) => setAiOn(p.aiEnabled && p.aiSmartInbox)).catch(() => {});
   }, []);
-  const domains = domData?.domains || [];
-  const projects = projData?.projects || [];
 
-  async function runAiSmartProcess() {
-    setAiLoading(true);
+  /** Moves items out of the inbox, with a way back. */
+  async function sort(list: any[], change: Record<string, unknown>, done: string) {
     try {
-      const res = await fetch("/api/ai/smart-inbox", { method: "POST" });
-      const data = await res.json();
-      if (data.error) {
-        notify.error(`AI error: ${data.error}`);
-        return;
-      }
-      const mapped: Record<string, any> = {};
-      for (const s of data.suggestions || []) {
-        mapped[s.itemId] = s;
-      }
-      setAiSuggestions(mapped);
-      notify.success(`AI analyzed ${data.count} inbox items`);
-    } catch {
-      notify.error("Failed to run AI processing");
-    } finally {
-      setAiLoading(false);
+      await Promise.all(list.map((i) => update.mutateAsync({ id: i.id, ...change })));
+      setSelected(new Set());
+      toast.success(done, {
+        action: {
+          label: "Undo",
+          onClick: () =>
+            Promise.all(list.map((i) => update.mutateAsync({
+              id: i.id, status: "inbox", type: i.type, domainId: i.domainId, projectId: i.projectId, metadata: i.metadata ?? {},
+            }))).catch((e) => notify.error(message(e))),
+        },
+      });
+    } catch (e) {
+      notify.error(message(e));
     }
   }
 
-  async function applyAiSuggestion(itemId: string) {
-    const s = aiSuggestions[itemId];
-    if (!s) return;
-    await update.mutateAsync({
-      id: itemId,
-      type: s.suggestedType,
-      domainId: s.suggestedDomainId,
-      projectId: s.suggestedProjectId,
-      status: "active",
-    });
-    setAiSuggestions((prev) => {
-      const next = { ...prev };
-      delete next[itemId];
-      return next;
-    });
-    notify.success("Item processed");
+  const snooze = (item: any, day: Date) =>
+    sort([item], { status: "snoozed", metadata: { ...item.metadata, snoozedUntil: onDay(day) } }, `Back in your inbox ${day.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}`);
+
+  async function suggest() {
+    setThinking(true);
+    try {
+      const { suggestions: list = [] } = await api("/api/ai/smart-inbox", "POST");
+      setSuggestions(Object.fromEntries(list.map((s: any) => [s.itemId, s])));
+      if (!list.length) notify.info("No suggestions this time");
+    } catch (e) {
+      notify.error(message(e));
+    } finally {
+      setThinking(false);
+    }
   }
 
-  function toggle(id: string) {
-    setSelected((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
-    });
-  }
-
-  async function processAll(field: "domainId" | "projectId" | "type" | "status", value: string) {
-    const ids = selected.size ? Array.from(selected) : items.map((i) => i.id);
-    await Promise.all(ids.map((id) => update.mutateAsync({ id, [field]: value || null })));
-    setSelected(new Set());
-    notify.success(`Processed ${ids.length} item${ids.length > 1 ? "s" : ""}`);
-  }
-
-  async function clearInbox() {
-    await Promise.all(items.map((i) => update.mutateAsync({ id: i.id, status: "active" })));
-    notify.success("Inbox cleared — all items activated");
-  }
+  const picker = (label: string, options: [string, string][], field: string) => (
+    <select
+      value=""
+      aria-label={`Set ${label}`}
+      onChange={(e) => {
+        const value = e.target.value;
+        Promise.all(chosen.map((i) => update.mutateAsync({ id: i.id, [field]: value })))
+          .then(() => notify.success(`${plural(chosen.length)} updated`), (err) => notify.error(message(err)));
+      }}
+      className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+    >
+      <option value="" disabled>{label}</option>
+      {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+    </select>
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Inbox"
-        subtitle="Process your captures. Decide what each one is and where it belongs."
-        icon="Inbox"
-        color="#f59e0b"
-        actions={
-          <div className="flex gap-2">
-            {items.length > 0 && aiEnabled && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={runAiSmartProcess}
-                disabled={aiLoading}
-                className="gap-1.5 border-violet-500/30 text-violet-600 hover:bg-violet-500/10"
-              >
-                <Icon name={aiLoading ? "Loader2" : "Bot"} className={`h-3.5 w-3.5 ${aiLoading ? "animate-spin" : ""}`} />
-                <span className="hidden sm:inline">{aiLoading ? "AI analyzing…" : "AI Smart Process"}</span>
-              </Button>
-            )}
-            <Button onClick={() => setQuickCaptureOpen(true)} className="gap-1.5 bg-gradient-to-br from-amber-500 to-orange-600 text-white">
-              <Icon name="Zap" className="h-4 w-4" /> Capture
-            </Button>
-          </div>
-        }
+        subtitle="Decide what each thing is, or snooze it until it matters."
+        actions={items.length > 0 && aiOn && (
+          <Button variant="outline" size="sm" onClick={suggest} disabled={thinking}>
+            <Icon name={thinking ? "Loader2" : "Bot"} className={thinking ? "animate-spin" : ""} /> {thinking ? "Reading your inbox…" : "Suggest with AI"}
+          </Button>
+        )}
       />
+      <QuickLine defaults={{ status: "inbox", type: "note" }} placeholder="Drop a thought here" />
 
-      {/* Bulk processing bar */}
       {items.length > 0 && (
-        <div className="sticky top-14 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-card/80 p-3 backdrop-blur-md">
-          <span className="text-xs font-medium text-muted-foreground">
-            {selected.size > 0 ? `${selected.size} selected` : `${items.length} to process`}
-          </span>
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Set:</span>
-            <select onChange={(e) => e.target.value && processAll("type", e.target.value)} className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs" defaultValue="">
-              <option value="">type…</option>
-              {ITEM_TYPES.map((t) => <option key={t.type} value={t.type}>{t.name}</option>)}
-            </select>
-            <select onChange={(e) => e.target.value && processAll("domainId", e.target.value)} className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs" defaultValue="">
-              <option value="">domain…</option>
-              {domains.map((d: any) => <option key={d.id} value={d.id}>{DOMAINS.find((dd) => dd.key === d.key)?.name}</option>)}
-            </select>
-            <select onChange={(e) => e.target.value && processAll("projectId", e.target.value)} className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs" defaultValue="">
-              <option value="">project…</option>
-              {projects.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <Button size="sm" variant="default" onClick={() => processAll("status", "active")} className="h-7 gap-1">
-              <Icon name="Inbox" className="h-3 w-3" /> Activate all{selected.size ? ` (${selected.size})` : ""}
-            </Button>
-          </div>
+        <div className="flex min-h-10 flex-wrap items-center gap-2 border-b border-border pb-3 text-sm">
+          <label className="flex items-center gap-2.5">
+            <input
+              type="checkbox"
+              className="size-[18px] accent-primary"
+              checked={chosen.length === items.length}
+              ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < items.length; }}
+              onChange={(e) => setSelected(new Set(e.target.checked ? items.map((i) => i.id) : []))}
+            />
+            {chosen.length ? `${chosen.length} selected` : plural(items.length)}
+          </label>
+          {chosen.length > 0 && (
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {picker("Type", ITEM_TYPES.map((t) => [t.type, t.name]), "type")}
+              {picker("Domain", domains.map((d: any) => [d.id, DOMAIN_MAP[d.key]?.name ?? d.name]), "domainId")}
+              {projects.length > 0 && picker("Project", projects.map((p: any) => [p.id, p.name]), "projectId")}
+              <Button size="sm" onClick={() => sort(chosen, { status: "active" }, `${plural(chosen.length)} sorted`)}>Move out of inbox</Button>
+            </div>
+          )}
         </div>
       )}
 
       {isLoading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-3 rounded-xl border border-border/60 bg-card/40 p-3">
-              <div className="h-5 w-5 skeleton rounded-md bg-muted/60" />
-              <div className="flex-1 space-y-2">
-                <div className="h-4 w-2/3 skeleton rounded bg-muted/60" />
-                <div className="flex gap-2">
-                  <div className="h-3 w-16 skeleton rounded bg-muted/40" />
-                  <div className="h-3 w-12 skeleton rounded bg-muted/40" />
-                </div>
-              </div>
-              <div className="flex gap-1">
-                <div className="h-8 w-8 skeleton rounded-lg bg-muted/40" />
-                <div className="h-8 w-8 skeleton rounded-lg bg-muted/40" />
-                <div className="h-8 w-8 skeleton rounded-lg bg-muted/40" />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon="Inbox"
-          title="Inbox zero"
-          description="Your mind is clear. Capture a thought anytime with ⌘K and process it here later."
-          action={{ label: "Quick Capture", onClick: () => setQuickCaptureOpen(true) }}
-        />
+        <div className="space-y-2">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-16 rounded-lg" />)}</div>
+      ) : !items.length ? (
+        <EmptyState icon="Inbox" title="Inbox empty" description="Press ⌘K or Ctrl K anywhere to add something, then sort it here when you have a minute." />
       ) : (
-        <div className="space-y-2">
-          <AnimatePresence>
-            {items.map((item) => {
-              const m = ITEM_TYPE_MAP[item.type] || { icon: "Circle", color: "#71717a" };
-              return (
-                <motion.div
-                  key={item.id}
-                  layout
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0, x: 40 }}
-                  className="flex items-center gap-3"
-                >
-                  <button
-                    onClick={() => toggle(item.id)}
-                    className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-md border-2 transition-all ${
-                      selected.has(item.id) ? "border-emerald-500 bg-emerald-500 text-white" : "border-muted-foreground/30"
-                    }`}
-                  >
-                    {selected.has(item.id) && <Icon name="Check" className="h-3 w-3" strokeWidth={3} />}
-                  </button>
-                  <div className="relative flex-1">
-                    <ItemCard item={item} showProject onClick={() => openItemDetail(item.id)} />
-                    {aiSuggestions[item.id] && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="mt-1.5 flex items-center gap-2 rounded-lg border border-violet-500/20 bg-violet-500/5 p-2"
-                      >
-                        <Icon name="Bot" className="h-3 w-3 flex-shrink-0 text-violet-500" />
-                        <div className="min-w-0 flex-1 text-[11px]">
-                          <span className="font-medium text-violet-600">
-                            {aiSuggestions[item.id].suggestedType}
-                            {aiSuggestions[item.id].suggestedDomainKey && ` · ${aiSuggestions[item.id].suggestedDomainKey.replace("_", " ")}`}
-                          </span>
-                          {aiSuggestions[item.id].reason && (
-                            <span className="ml-1 text-muted-foreground">{aiSuggestions[item.id].reason}</span>
-                          )}
-                        </div>
-                        <button
-                          onClick={() => applyAiSuggestion(item.id)}
-                          className="flex-shrink-0 rounded-md bg-violet-500 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-violet-600"
-                        >
-                          Apply
-                        </button>
-                      </motion.div>
-                    )}
+        <ul className="space-y-2">
+          {items.map((item) => {
+            const s = suggestions[item.id];
+            return (
+              <li key={item.id}>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${item.title}`}
+                    className="size-[18px] shrink-0 accent-primary"
+                    checked={selected.has(item.id)}
+                    onChange={(e) => setSelected((old) => { const n = new Set(old); if (e.target.checked) n.add(item.id); else n.delete(item.id); return n; })}
+                  />
+                  <ItemCard item={item} showProject className="min-w-0 flex-1" />
+                  <div className="flex shrink-0 flex-col sm:flex-row">
+                    <IconButton label={`Keep ${item.title}`} icon="Check" onClick={() => sort([item], { status: "active" }, `${ITEM_TYPE_MAP[item.type]?.name ?? "Item"} kept`)} />
+                    <WhenMenu includeToday={false} onPick={(day) => day && snooze(item, day)}>
+                      <button aria-label={`Snooze ${item.title}`} title="Snooze" className={ICON_BUTTON}><Icon name="AlarmClock" /></button>
+                    </WhenMenu>
+                    <IconButton label={`Edit ${item.title}`} icon="Pencil" onClick={() => openItemEditor(item)} />
+                    <IconButton label={`Delete ${item.title}`} icon="Trash2" onClick={() => del.mutate(item.id, { onSuccess: () => notify.success("Deleted", item.title), onError: (e) => notify.error(e.message) })} />
                   </div>
-                  <div className="flex flex-shrink-0 gap-1">
-                    <button
-                      onClick={() => { update.mutate({ id: item.id, status: "active" }); notify.success("Activated"); }}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-emerald-500/10 hover:text-emerald-500"
-                      title="Activate"
+                </div>
+                {s && (
+                  <div className="ml-[30px] mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-accent px-3 py-2 text-sm">
+                    <span className="font-medium">{ITEM_TYPE_MAP[s.suggestedType]?.name}{DOMAIN_MAP[s.suggestedDomainKey] && ` in ${DOMAIN_MAP[s.suggestedDomainKey].name}`}</span>
+                    <span className="min-w-0 flex-1 text-muted-foreground">{s.reason}</span>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setSuggestions(({ [item.id]: _, ...rest }) => rest);
+                        sort([item], { type: s.suggestedType, domainId: s.suggestedDomainId ?? item.domainId, projectId: s.suggestedProjectId ?? item.projectId, status: "active" }, "Sorted");
+                      }}
                     >
-                      <Icon name="Check" className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => { openItemEditor(item); }}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
-                      title="Edit"
-                    >
-                      <Icon name="Pencil" className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => { del.mutate(item.id); notify.success("Deleted"); }}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-rose-500/10 hover:text-rose-500"
-                      title="Delete"
-                    >
-                      <Icon name="Trash2" className="h-4 w-4" />
-                    </button>
+                      Use this
+                    </Button>
                   </div>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
-        </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );
+}
+
+const ICON_BUTTON = "flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
+function IconButton({ label, icon, onClick }: { label: string; icon: string; onClick: () => void }) {
+  return <button aria-label={label} title={label.split(" ")[0]} onClick={onClick} className={ICON_BUTTON}><Icon name={icon} /></button>;
 }

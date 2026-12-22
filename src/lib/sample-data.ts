@@ -3,7 +3,7 @@
 import { randomUUID } from "crypto";
 import { db } from "./db";
 import { ensureDomains } from "./ownership";
-import { shiftDay } from "./days";
+import { DAY, shiftDay } from "./days";
 
 type Row = Record<string, any>;
 
@@ -17,11 +17,11 @@ export async function seedSampleData(userId: string) {
   };
 
   const projects = {
-    japan: { name: "Two weeks in Japan", description: "Tokyo, Kyoto and Osaka in cherry blossom season.", color: "#ec4899", icon: "Plane", domain: "creativity", target: 120 },
-    race: { name: "Run a half-marathon", description: "Twelve weeks from 5 km to 21 km, without getting hurt.", color: "#f43f5e", icon: "HeartPulse", domain: "health", target: 90 },
-    studio: { name: "Open the ceramics shop", description: "A small online shop for the pieces piling up in the garage.", color: "#10b981", icon: "Rocket", domain: "wealth", target: 60 },
-    debt: { name: "Pay off the credit card", description: "Clear the balance, then build an emergency fund.", color: "#71717a", icon: "TrendingUp", domain: "wealth", target: 200 },
-    books: { name: "Read 24 books this year", description: "Two a month, at least one of them fiction.", color: "#3b82f6", icon: "BookOpen", domain: "growth", target: 180 },
+    japan: { name: "Two weeks in Japan", description: "Tokyo, Kyoto and Osaka in cherry blossom season.", color: "#9a5783", icon: "Plane", domain: "creativity", target: 120 },
+    race: { name: "Run a half-marathon", description: "Twelve weeks from 5 km to 21 km, without getting hurt.", color: "#e56e73", icon: "HeartPulse", domain: "health", target: 90 },
+    studio: { name: "Open the ceramics shop", description: "A small online shop for the pieces piling up in the garage.", color: "#2ca962", icon: "Rocket", domain: "wealth", target: 60 },
+    debt: { name: "Pay off the credit card", description: "Clear the balance, then build an emergency fund.", color: "#7d8580", icon: "TrendingUp", domain: "wealth", target: 200 },
+    books: { name: "Read 24 books this year", description: "Two a month, at least one of them fiction.", color: "#3c77cc", icon: "BookOpen", domain: "growth", target: 180 },
   };
   const projectId = Object.fromEntries(Object.keys(projects).map((k) => [k, randomUUID()])) as Record<keyof typeof projects, string>;
 
@@ -35,6 +35,8 @@ export async function seedSampleData(userId: string) {
       domainId: domain[dom],
       projectId: project ? projectId[project as keyof typeof projects] : null,
       metadata: meta ? JSON.stringify(meta) : null,
+      // Spread over the last weeks, and always before the item was finished.
+      createdAt: rest.completedAt ? new Date(+(rest.completedAt as Date) - 3 * DAY) : day(-1 - ((items.length * 11) % 45)),
       ...rest,
     });
     for (const tag of tags as string[]) {

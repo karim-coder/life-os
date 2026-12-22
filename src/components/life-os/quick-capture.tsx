@@ -11,9 +11,11 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { Icon } from "./icon";
 import { ITEM_TYPES, ITEM_TYPE_MAP } from "@/lib/constants";
 import { notify } from "@/lib/toast";
+import { QuickPreview, quickFields } from "./quick-line";
 import { cn } from "@/lib/utils";
 
 const QUICK_TYPES = ["note", "task", "idea", "journal", "bookmark", "contact"] as const;
@@ -33,7 +35,7 @@ function Kbd({ children, className }: { children: React.ReactNode; className?: s
   return (
     <kbd
       className={cn(
-        "inline-flex items-center justify-center rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-muted-foreground shadow-sm",
+        "inline-flex items-center justify-center rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs font-medium leading-none text-muted-foreground",
         className,
       )}
     >
@@ -91,17 +93,21 @@ export function QuickCapture() {
   const domains = domData?.domains || [];
   const projects = projData?.projects || [];
 
-  async function submit(captureMode = true) {
-    const title = text.trim();
-    if (!title) return;
+  const parsed = quickFields(text);
+  // Something with a day already has its place, so it skips the inbox.
+  const planned = !!parsed.dueDate;
+
+  async function submit(captureMode = !planned) {
+    if (!text.trim() || capture.isPending || create.isPending) return;
+    const fields = { ...parsed, type, domainId: domainId || null, projectId: projectId || null };
     try {
       if (captureMode) {
-        await capture.mutateAsync({ title, type, content: "", domainId: domainId || null, projectId: projectId || null });
+        await capture.mutateAsync(fields);
       } else {
-        await create.mutateAsync({ title, type, status: "active", domainId: domainId || null, projectId: projectId || null });
+        await create.mutateAsync({ ...fields, status: "active" });
       }
       setText("");
-      notify.success(captureMode ? "Captured to inbox" : "Created");
+      notify.success(captureMode ? "Saved to inbox" : `${ITEM_TYPE_MAP[type].name} added`);
     } catch (e: any) {
       notify.error(e.message || "Failed");
     }
@@ -111,16 +117,15 @@ export function QuickCapture() {
     <Dialog open={quickCaptureOpen} onOpenChange={setQuickCaptureOpen}>
       <DialogContent className="gap-0 p-0 sm:max-w-[560px]" showCloseButton={false}>
         <DialogHeader className="sr-only">
-          <DialogTitle>Quick Capture</DialogTitle>
-          <DialogDescription>Capture a thought instantly.</DialogDescription>
+          <DialogTitle>Quick add</DialogTitle>
+          <DialogDescription>Add a task, note or idea.</DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-center gap-2 border-b border-border/60 px-4 py-3">
-          <Icon name="Zap" className="h-4 w-4 shrink-0 text-amber-500" />
-          <span className="text-sm font-medium">Quick Capture</span>
+        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+          <span className="font-display font-semibold">Quick add</span>
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            <span className="hidden items-center gap-1 text-[10px] text-muted-foreground sm:inline-flex">
-              <Kbd>{mod}K</Kbd> to open
+            <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex">
+              <Kbd>{mod}K</Kbd>
             </span>
             <DialogClose className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
               <Icon name="X" className="h-4 w-4" />
@@ -142,43 +147,38 @@ export function QuickCapture() {
               e.preventDefault();
               submit(false);
             }
-            // Number keys 1-6 to switch type when not holding modifiers
-            if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-              const num = parseInt(e.key);
-              if (num >= 1 && num <= QUICK_TYPES.length) {
-                e.preventDefault();
-                setType(QUICK_TYPES[num - 1]);
-              }
+            // Alt+1–6 picks a type; plain digits stay typeable.
+            const n = /^Digit([1-6])$/.exec(e.code);
+            if (e.altKey && n) {
+              e.preventDefault();
+              setType(QUICK_TYPES[Number(n[1]) - 1]);
             }
           }}
-          placeholder="What's on your mind? Press Enter to capture to inbox…"
+          aria-label="What do you want to remember?"
+          placeholder="Pay rent friday 9am !high #home"
           rows={3}
-          className="w-full resize-none bg-transparent px-4 py-3 text-base outline-none placeholder:text-muted-foreground/60"
+          className="w-full resize-none bg-transparent px-4 py-3 text-base outline-none placeholder:text-muted-foreground"
         />
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-border/60 px-4 py-3">
+        <div className="min-h-9 px-4 pb-3"><QuickPreview text={text} /></div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
           {/* type chips with number shortcuts */}
           <div className="flex flex-wrap gap-1">
-            {QUICK_TYPES.map((t, idx) => {
+            {QUICK_TYPES.map((t) => {
               const m = ITEM_TYPE_MAP[t];
               return (
                 <button
                   key={t}
+                  aria-pressed={type === t}
                   onClick={() => setType(t)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-all",
-                    type === t ? "text-white" : "bg-muted text-muted-foreground hover:bg-muted/70",
+                    "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm",
+                    type === t ? "border-primary bg-accent font-medium" : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
-                  style={type === t ? { background: m.color } : {}}
                 >
-                  <Icon name={m.icon} className="h-3 w-3" />
+                  <Icon name={m.icon} style={{ color: m.color }} />
                   {m.name}
-                  <span className={cn(
-                    "ml-0.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded text-[8px] font-bold leading-none",
-                    type === t ? "text-white/60" : "text-muted-foreground/50"
-                  )}>
-                    {idx + 1}
-                  </span>
                 </button>
               );
             })}
@@ -189,7 +189,7 @@ export function QuickCapture() {
           <select
             value={domainId}
             onChange={(e) => setDomainId(e.target.value)}
-            className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
+            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm sm:flex-none"
           >
             <option value="">No domain</option>
             {domains.map((d: any) => (
@@ -199,7 +199,7 @@ export function QuickCapture() {
           <select
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
-            className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
+            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm sm:flex-none"
           >
             <option value="">No project</option>
             {projects.map((p: any) => (
@@ -207,46 +207,23 @@ export function QuickCapture() {
             ))}
           </select>
           <button
-            onClick={() => { setQuickCaptureOpen(false); openItemEditor({ title: text, type }); }}
-            className="ml-auto text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => { setQuickCaptureOpen(false); openItemEditor({ ...parsed, title: text.trim() ? parsed.title : "", type, domainId, projectId }); }}
+            className="ml-auto text-sm font-medium text-primary hover:underline"
           >
-            More fields →
+            More fields
           </button>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-muted/30 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <Kbd>↵</Kbd> capture
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Kbd>{mod}↵</Kbd> create active
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Kbd>⇧↵</Kbd> new line
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Kbd>Esc</Kbd> close
-            </span>
-            <span className="hidden items-center gap-1 sm:inline-flex">
-              <Kbd>1</Kbd>–<Kbd>{QUICK_TYPES.length}</Kbd> switch type
-            </span>
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={() => submit(false)}
-              disabled={!text.trim()}
-              className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-background disabled:opacity-40"
-            >
-              Create active
-            </button>
-            <button
-              onClick={() => submit(true)}
-              disabled={!text.trim() || capture.isPending}
-              className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-40"
-            >
-              {capture.isPending ? "Capturing…" : "Capture to inbox"}
-            </button>
+        <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
+          <p className="hidden items-center gap-3 text-xs text-muted-foreground sm:flex">
+            <span><Kbd>Enter</Kbd> to save</span>
+            <span><Kbd>{isMac ? "⌥" : "Alt+"}1–{QUICK_TYPES.length}</Kbd> to pick a type</span>
+          </p>
+          <div className="ml-auto flex gap-2">
+            {!planned && <Button size="sm" variant="outline" disabled={!text.trim()} onClick={() => submit(false)} title={`${mod}Enter`}>Skip the inbox</Button>}
+            <Button size="sm" disabled={!text.trim() || capture.isPending || create.isPending} onClick={() => submit()}>
+              {capture.isPending || create.isPending ? "Saving…" : planned ? `Add ${ITEM_TYPE_MAP[type].name.toLowerCase()}` : "Save to inbox"}
+            </Button>
           </div>
         </div>
       </DialogContent>

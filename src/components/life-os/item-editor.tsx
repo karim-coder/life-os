@@ -20,7 +20,8 @@ import { ITEM_TYPES, DOMAINS, PRIORITY_META, ITEM_TYPE_MAP } from "@/lib/constan
 import { Icon } from "./icon";
 import { notify } from "@/lib/toast";
 import { toDateInput, fromDateInput } from "@/lib/dates";
-import { useQueryClient } from "@tanstack/react-query";
+
+const NUMERIC = ["amount", "current", "target", "currentPage", "totalPages", "rating", "severity"];
 
 export function ItemEditor() {
   const { itemEditorOpen, itemEditorSeed, closeItemEditor } = useLifeOS();
@@ -29,7 +30,6 @@ export function ItemEditor() {
   const { data: projData } = useProjects();
   const { data: domData } = useDomains();
   const { data: tagData } = useTags();
-  const qc = useQueryClient();
 
   const projects = projData?.projects || [];
   const domains = domData?.domains || [];
@@ -42,19 +42,20 @@ export function ItemEditor() {
   if (key !== lastKey) {
     setLastKey(key);
     if (itemEditorOpen) {
+      const seed = itemEditorSeed ?? {};
       setForm({
         type: "task",
         title: "",
-        content: "",
         status: "active",
         priority: 0,
-        domainId: "",
-        projectId: "",
         dueDate: "",
         scheduledAt: "",
-        metadata: {},
-        tagNames: [],
-        ...(itemEditorSeed || {}),
+        ...seed,
+        content: seed.content ?? "",
+        domainId: seed.domainId ?? "",
+        projectId: seed.projectId ?? "",
+        metadata: seed.metadata ?? {},
+        tagNames: seed.tagNames ?? seed.tags?.map((t: any) => t.tag.name) ?? [],
       });
       setTagInput("");
     }
@@ -79,41 +80,26 @@ export function ItemEditor() {
       notify.error("Title is required");
       return;
     }
+    const meta = { ...form.metadata };
+    for (const k of NUMERIC) if (meta[k] === "" || meta[k] == null) delete meta[k]; else meta[k] = Number(meta[k]);
+    if (form.type === "finance") meta.kind ??= "expense";
+    if (form.type === "bookmark") meta.medium ??= "book";
+    if (form.type === "habit") meta.cadence ??= "daily";
+    // A tag still being typed counts too.
+    const pending = tagInput.trim().toLowerCase();
     const payload: any = {
       type: form.type,
       title: form.title.trim(),
-      content: form.content || undefined,
+      content: form.content || null,
       status: form.status,
       priority: Number(form.priority) || 0,
       domainId: form.domainId || null,
       projectId: form.projectId || null,
-      dueDate: fromDateInput(form.dueDate),
-      scheduledAt: fromDateInput(form.scheduledAt),
-      tagNames: form.tagNames,
+      dueDate: fromDateInput(form.dueDate) ?? null,
+      scheduledAt: fromDateInput(form.scheduledAt) ?? null,
+      metadata: meta,
+      tagNames: [...new Set([...form.tagNames, ...(pending ? [pending] : [])])],
     };
-    // type-specific metadata
-    if (form.type === "finance" && form.metadata.amount) {
-      payload.metadata = { ...form.metadata, amount: Number(form.metadata.amount) };
-    } else if (form.type === "habit") {
-      payload.metadata = { ...form.metadata, target: Number(form.metadata.target) || 1 };
-    } else if (form.type === "bookmark") {
-      payload.metadata = {
-        ...form.metadata,
-        currentPage: form.metadata.currentPage ? Number(form.metadata.currentPage) : undefined,
-        totalPages: form.metadata.totalPages ? Number(form.metadata.totalPages) : undefined,
-        rating: Number(form.metadata.rating) || 0,
-      };
-    } else if (form.type === "contact") {
-      payload.metadata = { ...form.metadata };
-    } else if (form.type === "symptom") {
-      payload.metadata = { ...form.metadata, severity: Number(form.metadata.severity) || 1 };
-    } else if (form.type === "medication") {
-      payload.metadata = { ...form.metadata };
-    } else if (form.type === "affirmation" || form.type === "vision") {
-      // no extra metadata
-    } else if (Object.keys(form.metadata || {}).length) {
-      payload.metadata = form.metadata;
-    }
 
     try {
       if (form.id) {
@@ -161,78 +147,48 @@ export function ItemEditor() {
   return (
     <Dialog open={itemEditorOpen} onOpenChange={(o) => !o && closeItemEditor()}>
       <DialogContent className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[580px]">
-        {/* ── Gradient header ── */}
-        <div
-          className="flex-shrink-0 px-6 pb-4 pt-5"
-          style={{ background: `linear-gradient(135deg, ${typeMeta.color}18, transparent 80%)` }}
-        >
-          <DialogHeader className="space-y-0 p-0">
-            <DialogTitle className="flex items-center gap-2.5 text-base font-semibold">
-              <span
-                className="flex h-9 w-9 items-center justify-center rounded-xl shadow-sm"
-                style={{ background: `${typeMeta.color}22`, color: typeMeta.color }}
-              >
-                <Icon name={typeMeta.icon} className="h-4.5 w-4.5" />
-              </span>
-              {form.id ? "Edit item" : "New item"}
-            </DialogTitle>
-            <DialogDescription className="mt-1 pl-[46px] text-xs">
-              {typeHints[form.type] || "Create or refine an item in your digital brain."}
-            </DialogDescription>
-          </DialogHeader>
-        </div>
+        <DialogHeader className="shrink-0 space-y-0 border-b border-border px-6 py-4 text-left">
+          <DialogTitle className="font-display text-lg">{form.id ? "Edit" : "New"} {typeMeta.name.toLowerCase()}</DialogTitle>
+          <DialogDescription>{typeHints[form.type]}</DialogDescription>
+        </DialogHeader>
 
         {/* ── Scrollable body ── */}
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
           <div className="space-y-5">
-            {/* Type selector — horizontal chip grid */}
-            <div>
-              <SectionLabel icon="Tag">Type</SectionLabel>
-              <div className="flex flex-wrap gap-1.5">
-                {ITEM_TYPES.map((t) => {
-                  const on = form.type === t.type;
-                  return (
-                    <button
-                      key={t.type}
-                      onClick={() => set("type", t.type)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all ${
-                        on ? "border-transparent text-white shadow-sm" : "border-border/60 text-muted-foreground hover:bg-muted/50"
-                      }`}
-                      style={on ? { background: t.color } : {}}
-                    >
-                      <Icon name={t.icon} className="h-3 w-3" />
-                      {t.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Title */}
-            <div>
-              <SectionLabel icon="Type">Title</SectionLabel>
+            <div className="flex gap-2">
+              <Select value={form.type} onValueChange={(v) => set("type", v)}>
+                <SelectTrigger className="h-10 w-36 shrink-0" aria-label="Type"><SelectValue /></SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {ITEM_TYPES.map((t) => (
+                    <SelectItem key={t.type} value={t.type}>
+                      <span className="inline-flex items-center gap-2"><Icon name={t.icon} style={{ color: t.color }} />{t.name}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Input
                 autoFocus
-                value={form.title}
+                value={form.title ?? ""}
                 onChange={(e) => set("title", e.target.value)}
-                placeholder={typeHints[form.type] || "What's on your mind?"}
+                aria-label="Title"
+                placeholder="Title"
                 className="h-10 text-base"
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) save();
                 }}
               />
             </div>
 
             {/* Section: Organization */}
             <div>
-              <SectionLabel icon="FolderTree">Organization</SectionLabel>
+              <SectionLabel icon="FolderTree">Belongs to</SectionLabel>
               <div className="grid grid-cols-2 gap-2">
                 <Select value={form.domainId || "none"} onValueChange={(v) => set("domainId", v === "none" ? "" : v)}>
                   <SelectTrigger className="h-9"><SelectValue placeholder="No domain" /></SelectTrigger>
                   <SelectContent className="max-h-72">
                     <SelectItem value="none">No domain</SelectItem>
-                    {DOMAINS.map((d) => (
-                      <SelectItem key={d.key} value={domains.find((dd: any) => dd.key === d.key)?.id || d.key}>
+                    {DOMAINS.filter((d) => domains.some((x: any) => x.key === d.key)).map((d) => (
+                      <SelectItem key={d.key} value={domains.find((x: any) => x.key === d.key).id}>
                         <span className="inline-flex items-center gap-2">
                           <span className="h-2 w-2 rounded-full" style={{ background: d.color }} />
                           {d.name}
@@ -258,18 +214,18 @@ export function ItemEditor() {
               </div>
             </div>
 
-            {/* Section: Status & Priority */}
+            {/* Section: Status and priority */}
             <div>
-              <SectionLabel icon="SlidersHorizontal">Status & Priority</SectionLabel>
+              <SectionLabel icon="SlidersHorizontal">Status and priority</SectionLabel>
               <div className="grid grid-cols-2 gap-2">
                 <Select value={form.status} onValueChange={(v) => set("status", v)}>
                   <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="inbox">📥 Inbox</SelectItem>
-                    <SelectItem value="active">✓ Active</SelectItem>
-                    <SelectItem value="done">✓ Done</SelectItem>
-                    <SelectItem value="snoozed">⏰ Snoozed</SelectItem>
-                    <SelectItem value="archived">📦 Archived</SelectItem>
+                    <SelectItem value="inbox">Inbox</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="done">Done</SelectItem>
+                    {form.status === "snoozed" && <SelectItem value="snoozed">Snoozed</SelectItem>}
+                    <SelectItem value="archived">Archived</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select value={String(form.priority)} onValueChange={(v) => set("priority", v)}>
@@ -295,13 +251,31 @@ export function ItemEditor() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <Input type="datetime-local" value={toDateInput(form.dueDate)} onChange={(e) => set("dueDate", e.target.value)} className="h-9" />
-                    <p className="mt-1 text-[10px] text-muted-foreground">Due date</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Due</p>
                   </div>
                   <div>
                     <Input type="datetime-local" value={toDateInput(form.scheduledAt)} onChange={(e) => set("scheduledAt", e.target.value)} className="h-9" />
-                    <p className="mt-1 text-[10px] text-muted-foreground">Scheduled / logged at</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Scheduled for, or happened at</p>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {(form.type === "task" || form.type === "milestone") && (
+              <div>
+                <SectionLabel icon="Repeat">Repeat</SectionLabel>
+                <Select value={form.metadata?.recurring || "one-time"} onValueChange={(v) => setMeta("recurring", v === "one-time" ? undefined : v)}>
+                  <SelectTrigger className="h-9 w-full" aria-label="Repeat"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="one-time">Does not repeat</SelectItem>
+                    <SelectItem value="daily">Every day</SelectItem>
+                    <SelectItem value="weekdays">Every weekday</SelectItem>
+                    <SelectItem value="weekly">Every week</SelectItem>
+                    <SelectItem value="monthly">Every month</SelectItem>
+                    <SelectItem value="yearly">Every year</SelectItem>
+                  </SelectContent>
+                </Select>
+                {form.metadata?.recurring && !form.dueDate && <p className="mt-1 text-sm text-destructive">Set a due date so it knows when to repeat.</p>}
               </div>
             )}
 
@@ -311,7 +285,7 @@ export function ItemEditor() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <FieldLabel>Kind</FieldLabel>
-                    <Select value={form.metadata.kind || "expense"} onValueChange={(v) => setMeta("kind", v)}>
+                    <Select value={form.metadata?.kind || "expense"} onValueChange={(v) => setMeta("kind", v)}>
                       <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="expense">Expense</SelectItem>
@@ -321,13 +295,18 @@ export function ItemEditor() {
                     </Select>
                   </div>
                   <div>
-                    <FieldLabel>Amount ($)</FieldLabel>
-                    <Input type="number" step="0.01" value={form.metadata.amount || ""} onChange={(e) => setMeta("amount", e.target.value)} className="h-9" placeholder="0.00" />
+                    <FieldLabel>{form.metadata?.kind === "goal" ? "Target ($)" : "Amount ($)"}</FieldLabel>
+                    <Input type="number" step="0.01" value={form.metadata?.amount || ""} onChange={(e) => setMeta("amount", e.target.value)} className="h-9" placeholder="0.00" />
                   </div>
-                  {form.metadata.kind !== "goal" && (
+                  {form.metadata?.kind === "goal" ? (
+                    <div className="col-span-2">
+                      <FieldLabel>Saved so far ($)</FieldLabel>
+                      <Input type="number" step="0.01" min="0" value={form.metadata?.current ?? ""} onChange={(e) => setMeta("current", e.target.value)} className="h-9" placeholder="0.00" />
+                    </div>
+                  ) : (
                     <div className="col-span-2">
                       <FieldLabel>Recurrence</FieldLabel>
-                      <Select value={form.metadata.recurring || "one-time"} onValueChange={(v) => setMeta("recurring", v)}>
+                      <Select value={form.metadata?.recurring || "one-time"} onValueChange={(v) => setMeta("recurring", v)}>
                         <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="one-time">One-time</SelectItem>
@@ -347,7 +326,7 @@ export function ItemEditor() {
                 <div className="grid grid-cols-3 gap-2">
                   <div className="col-span-1">
                     <FieldLabel>Cadence</FieldLabel>
-                    <Select value={form.metadata.cadence || "daily"} onValueChange={(v) => setMeta("cadence", v)}>
+                    <Select value={form.metadata?.cadence || "daily"} onValueChange={(v) => setMeta("cadence", v)}>
                       <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="daily">Daily</SelectItem>
@@ -358,11 +337,11 @@ export function ItemEditor() {
                   </div>
                   <div>
                     <FieldLabel>Target</FieldLabel>
-                    <Input type="number" value={form.metadata.target || ""} onChange={(e) => setMeta("target", e.target.value)} className="h-9" placeholder="1" />
+                    <Input type="number" value={form.metadata?.target || ""} onChange={(e) => setMeta("target", e.target.value)} className="h-9" placeholder="1" />
                   </div>
                   <div>
                     <FieldLabel>Unit</FieldLabel>
-                    <Input value={form.metadata.unit || ""} onChange={(e) => setMeta("unit", e.target.value)} className="h-9" placeholder="min" />
+                    <Input value={form.metadata?.unit || ""} onChange={(e) => setMeta("unit", e.target.value)} className="h-9" placeholder="min" />
                   </div>
                 </div>
               </MetadataSection>
@@ -373,7 +352,7 @@ export function ItemEditor() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <FieldLabel>Medium</FieldLabel>
-                    <Select value={form.metadata.medium || "book"} onValueChange={(v) => setMeta("medium", v)}>
+                    <Select value={form.metadata?.medium || "book"} onValueChange={(v) => setMeta("medium", v)}>
                       <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="book">Book</SelectItem>
@@ -387,11 +366,11 @@ export function ItemEditor() {
                   </div>
                   <div>
                     <FieldLabel>Author / Creator</FieldLabel>
-                    <Input value={form.metadata.author || ""} onChange={(e) => setMeta("author", e.target.value)} className="h-9" placeholder="Name…" />
+                    <Input value={form.metadata?.author || ""} onChange={(e) => setMeta("author", e.target.value)} className="h-9" placeholder="Name…" />
                   </div>
                   <div className="col-span-2">
                     <FieldLabel>URL</FieldLabel>
-                    <Input value={form.metadata.url || ""} onChange={(e) => setMeta("url", e.target.value)} className="h-9" placeholder="https://…" />
+                    <Input value={form.metadata?.url || ""} onChange={(e) => setMeta("url", e.target.value)} className="h-9" placeholder="https://…" />
                   </div>
 
                   {/* Reading progress for books */}
@@ -402,7 +381,7 @@ export function ItemEditor() {
                         <Input
                           type="number"
                           min={0}
-                          value={form.metadata.currentPage || ""}
+                          value={form.metadata?.currentPage || ""}
                           onChange={(e) => setMeta("currentPage", Number(e.target.value) || 0)}
                           className="h-9"
                           placeholder="0"
@@ -413,7 +392,7 @@ export function ItemEditor() {
                         <Input
                           type="number"
                           min={1}
-                          value={form.metadata.totalPages || ""}
+                          value={form.metadata?.totalPages || ""}
                           onChange={(e) => setMeta("totalPages", Number(e.target.value) || 0)}
                           className="h-9"
                           placeholder="e.g. 320"
@@ -424,7 +403,7 @@ export function ItemEditor() {
 
                   <div>
                     <FieldLabel>Status</FieldLabel>
-                    <Select value={form.metadata.status || "queued"} onValueChange={(v) => setMeta("status", v)}>
+                    <Select value={form.metadata?.status || "queued"} onValueChange={(v) => setMeta("status", v)}>
                       <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="queued">{form.metadata?.medium === "movie" || form.metadata?.medium === "video" ? "Want to watch" : "Queued"}</SelectItem>
@@ -435,7 +414,7 @@ export function ItemEditor() {
                   </div>
                   <div>
                     <FieldLabel>Rating</FieldLabel>
-                    <Select value={String(form.metadata.rating || 0)} onValueChange={(v) => setMeta("rating", Number(v))}>
+                    <Select value={String(form.metadata?.rating || 0)} onValueChange={(v) => setMeta("rating", Number(v))}>
                       <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {[0, 1, 2, 3, 4, 5].map((r) => (
@@ -453,11 +432,11 @@ export function ItemEditor() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <FieldLabel>Relationship</FieldLabel>
-                    <Input value={form.metadata.relationship || ""} onChange={(e) => setMeta("relationship", e.target.value)} className="h-9" placeholder="friend, mentor…" />
+                    <Input value={form.metadata?.relationship || ""} onChange={(e) => setMeta("relationship", e.target.value)} className="h-9" placeholder="friend, mentor…" />
                   </div>
                   <div>
                     <FieldLabel>Birthday</FieldLabel>
-                    <Input type="date" value={form.metadata.birthday ? form.metadata.birthday.slice(0, 10) : ""} onChange={(e) => setMeta("birthday", e.target.value)} className="h-9" />
+                    <Input type="date" value={form.metadata?.birthday ? form.metadata?.birthday.slice(0, 10) : ""} onChange={(e) => setMeta("birthday", e.target.value)} className="h-9" />
                   </div>
                 </div>
               </MetadataSection>
@@ -467,7 +446,7 @@ export function ItemEditor() {
               <MetadataSection icon="Thermometer" label="Symptom details" color={typeMeta.color}>
                 <div>
                   <FieldLabel>Severity (1-5)</FieldLabel>
-                  <Input type="number" min={1} max={5} value={form.metadata.severity || ""} onChange={(e) => setMeta("severity", e.target.value)} className="h-9" />
+                  <Input type="number" min={1} max={5} value={form.metadata?.severity || ""} onChange={(e) => setMeta("severity", e.target.value)} className="h-9" />
                 </div>
               </MetadataSection>
             )}
@@ -477,11 +456,11 @@ export function ItemEditor() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <FieldLabel>Dose</FieldLabel>
-                    <Input value={form.metadata.dose || ""} onChange={(e) => setMeta("dose", e.target.value)} className="h-9" placeholder="100mg" />
+                    <Input value={form.metadata?.dose || ""} onChange={(e) => setMeta("dose", e.target.value)} className="h-9" placeholder="100mg" />
                   </div>
                   <div>
                     <FieldLabel>Frequency</FieldLabel>
-                    <Input value={form.metadata.frequency || ""} onChange={(e) => setMeta("frequency", e.target.value)} className="h-9" placeholder="daily" />
+                    <Input value={form.metadata?.frequency || ""} onChange={(e) => setMeta("frequency", e.target.value)} className="h-9" placeholder="daily" />
                   </div>
                 </div>
               </MetadataSection>
@@ -502,11 +481,11 @@ export function ItemEditor() {
             {/* Section: Tags */}
             <div>
               <SectionLabel icon="Tags">Tags</SectionLabel>
-              <div className="flex flex-wrap gap-1.5 rounded-lg border border-border/60 bg-background p-2">
+              <div className="flex flex-wrap gap-1.5 rounded-lg border border-border bg-background p-2">
                 {form.tagNames?.map((t: string) => (
                   <span key={t} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-medium">
                     #{t}
-                    <button onClick={() => set("tagNames", form.tagNames.filter((x: string) => x !== t))} className="text-muted-foreground transition-colors hover:text-rose-500">
+                    <button onClick={() => set("tagNames", form.tagNames.filter((x: string) => x !== t))} className="text-muted-foreground transition-colors hover:text-destructive">
                       <Icon name="X" className="h-3 w-3" />
                     </button>
                   </span>
@@ -535,13 +514,12 @@ export function ItemEditor() {
         </div>
 
         {/* ── Sticky footer ── */}
-        <div className="flex flex-shrink-0 items-center justify-end gap-2 border-t border-border/60 bg-background/95 px-6 py-3 backdrop-blur-md">
+        <div className="flex flex-shrink-0 items-center justify-end gap-2 border-t border-border bg-background px-6 py-3">
           <Button variant="ghost" onClick={closeItemEditor} className="h-9">Cancel</Button>
           <Button
             onClick={save}
             disabled={create.isPending || update.isPending}
             className="h-9 gap-1.5"
-            style={{ background: typeMeta.color, color: "white" }}
           >
             <Icon name={form.id ? "Save" : "Plus"} className="h-3.5 w-3.5" />
             {form.id ? "Save changes" : "Create"}
@@ -555,7 +533,7 @@ export function ItemEditor() {
 // ── Helper components ──
 function SectionLabel({ children, icon }: { children: React.ReactNode; icon: string }) {
   return (
-    <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
       <Icon name={icon} className="h-3 w-3" />
       {children}
     </div>
@@ -563,13 +541,13 @@ function SectionLabel({ children, icon }: { children: React.ReactNode; icon: str
 }
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">{children}</p>;
+  return <p className="mb-1 text-xs font-medium text-muted-foreground">{children}</p>;
 }
 
 function MetadataSection({ icon, label, color, children }: { icon: string; label: string; color: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border p-3" style={{ borderColor: `${color}30`, background: `${color}08` }}>
-      <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color }}>
+    <div className="rounded-lg bg-muted p-4">
+      <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold" style={{ color }}>
         <Icon name={icon} className="h-3 w-3" />
         {label}
       </div>

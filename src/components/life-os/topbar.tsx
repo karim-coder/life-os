@@ -4,9 +4,9 @@ import { useState, useSyncExternalStore } from "react";
 import { useLifeOS } from "@/store/life-os";
 import { useSearch } from "@/lib/hooks";
 import { Icon } from "./icon";
+import { FocusRunner } from "./focus-runner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { ITEM_TYPE_MAP, DOMAIN_MAP } from "@/lib/constants";
 import {
   Popover,
@@ -18,7 +18,7 @@ import { useTheme } from "next-themes";
 const emptySubscribe = () => () => {};
 
 export function Topbar() {
-  const { setQuickCaptureOpen, openItemDetail, setView } = useLifeOS();
+  const { setQuickCaptureOpen, openItemDetail } = useLifeOS();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
@@ -33,27 +33,29 @@ export function Topbar() {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur-md">
-      <div className="h-10 w-10 shrink-0 md:hidden" aria-hidden="true" />
+    <header className="z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-4 sm:px-6 lg:px-8">
       {/* Search */}
       <Popover open={open && q.length > 0} onOpenChange={setOpen}>
         <PopoverAnchor asChild>
           <div className="relative w-full max-w-md">
             <Icon name="Search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
+              id="search"
+              type="search"
+              aria-label="Search everything"
               value={q}
               onChange={(e) => updateSearch(e.target.value)}
               onFocus={() => setOpen(q.length > 0)}
-              placeholder="Search your brain…"
-              className="h-9 bg-muted/50 pl-9 pr-16"
+              placeholder="Search"
+              className="h-9 border-transparent bg-muted pl-9 pr-12 [&::-webkit-search-cancel-button]:hidden"
             />
-            <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground">
+            <kbd className="absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-background sm:block px-1.5 py-0.5 text-xs text-muted-foreground">
               /
             </kbd>
           </div>
         </PopoverAnchor>
         <PopoverContent
-          className="w-[420px] p-0"
+          className="w-[min(420px,calc(100vw-2rem))] p-0"
           align="start"
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
@@ -65,7 +67,7 @@ export function Topbar() {
               <>
                 {results.projects.length > 0 && (
                   <div className="mb-2">
-                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Projects</div>
+                    <div className="px-2 py-1 text-xs font-semibold text-muted-foreground">Projects</div>
                     {results.projects.map((p: any) => (
                       <button
                         key={p.id}
@@ -80,7 +82,7 @@ export function Topbar() {
                 )}
                 {results.items.length > 0 && (
                   <div>
-                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Items</div>
+                    <div className="px-2 py-1 text-xs font-semibold text-muted-foreground">Items</div>
                     {results.items.map((i: any) => {
                       const m = ITEM_TYPE_MAP[i.type] || {};
                       return (
@@ -91,9 +93,7 @@ export function Topbar() {
                         >
                           <Icon name={(m as any).icon || "Circle"} className="h-3.5 w-3.5" style={{ color: (m as any).color }} />
                           <span className="flex-1 truncate">{i.title}</span>
-                          {i.domainId && DOMAIN_MAP[i.domainId] && (
-                            <span className="text-[10px] text-muted-foreground">{DOMAIN_MAP[i.domainId].short}</span>
-                          )}
+                          {DOMAIN_MAP[i.domain?.key] && <span className="text-xs text-muted-foreground">{DOMAIN_MAP[i.domain.key].short}</span>}
                         </button>
                       );
                     })}
@@ -106,6 +106,7 @@ export function Topbar() {
       </Popover>
 
       <div className="ml-auto flex items-center gap-2">
+        <FocusRunner />
         <Button
           variant="ghost"
           size="icon"
@@ -117,13 +118,9 @@ export function Topbar() {
           <Icon name={mounted && resolvedTheme === "dark" ? "Sun" : "Moon"} className="h-4 w-4" />
         </Button>
 
-        <Button
-          onClick={() => setQuickCaptureOpen(true)}
-          className="h-9 gap-1.5 bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm hover:from-emerald-600 hover:to-teal-700"
-        >
-          <Icon name="Zap" className="h-4 w-4" />
-          <span className="hidden sm:inline">Quick Capture</span>
-          <kbd className="hidden rounded border border-white/30 px-1 text-[10px] sm:inline">⌘K</kbd>
+        <Button onClick={() => setQuickCaptureOpen(true)} className="hidden h-9 md:inline-flex">
+          <Icon name="Plus" /> Quick add
+          <kbd className="text-xs opacity-70">⌘K</kbd>
         </Button>
       </div>
     </header>

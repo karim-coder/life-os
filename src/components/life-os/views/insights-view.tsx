@@ -1,306 +1,174 @@
 "use client";
 
-import { useInsights, downloadCSV, useRunScheduler } from "@/lib/hooks";
-import { notify } from "@/lib/toast";
-import { useLifeOS } from "@/store/life-os";
-import { Icon } from "../icon";
-import { PageHeader, SectionCard, EmptyState } from "../layout";
-import { Progress } from "@/components/ui/progress";
-import { Button } from "@/components/ui/button";
-import {
-  ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid,
-  AreaChart, Area,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { downloadCSV, useInsights } from "@/lib/hooks";
 import { fmtDate, smartDate } from "@/lib/dates";
-import { motion } from "framer-motion";
+import { cn } from "@/lib/utils";
+import { useLifeOS } from "@/store/life-os";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Icon } from "../icon";
+import { MoneySummary } from "../panels";
+import { EmptyState, PageHeader, SectionCard } from "../layout";
+import { MOODS } from "../mood-check-in";
+
+const day = (d: string) => fmtDate(d, "d MMM");
+const axis = { tick: { fontSize: 12, fill: "var(--muted-foreground)" }, tickLine: false, axisLine: false };
+
+type Series = { key: string; name: string; color: string };
+const MOOD: Series[] = [{ key: "mood", name: "Mood", color: "#6c5bc5" }, { key: "energy", name: "Energy", color: "#b37601" }];
+const ACTIVITY: Series[] = [{ key: "completed", name: "Finished", color: "#2ca962" }, { key: "created", name: "Added", color: "#3c77cc" }];
 
 export function InsightsView() {
-  const { openProject } = useLifeOS();
-  const { data, isLoading } = useInsights();
-  const runScheduler = useRunScheduler();
-
-  if (isLoading) {
-    return (
-      <div className="space-y-6" aria-busy="true" aria-label="Loading insights">
-        <PageHeader title="Insights" subtitle="Patterns and trends across your life — mood, habits, activity, and finances." icon="TrendingUp" color="#10b981" />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-2.5 rounded-xl border border-border/60 bg-card/40 px-3 py-2.5">
-              <div className="skeleton h-8 w-8 shrink-0 rounded-lg" />
-              <div className="flex-1 space-y-1.5">
-                <div className="skeleton h-5 w-12 rounded" />
-                <div className="skeleton h-2.5 w-20 max-w-full rounded" />
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="grid gap-6 lg:grid-cols-2">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="rounded-2xl border border-border/60 bg-card/50 p-4">
-              <div className="mb-4 flex items-center gap-2">
-                <div className="skeleton h-4 w-4 rounded" />
-                <div className="skeleton h-4 w-32 rounded" />
-              </div>
-              <div className="skeleton h-52 rounded-xl" />
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (!data) return null;
-
-  const moodData = data.moodTrend.map((m: any) => ({
-    date: fmtDate(m.date, "MMM d"),
-    mood: m.mood,
-    energy: m.energy,
-  }));
-
-  const activityData = data.dailyActivity.map((d: any) => ({
-    date: fmtDate(d.date, "M/d"),
-    created: d.created,
-    completed: d.completed,
-  }));
+  const { data } = useInsights();
+  const openProject = useLifeOS((s) => s.openProject);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" aria-busy={!data}>
       <PageHeader
         title="Insights"
-        subtitle="Patterns and trends across your life — mood, habits, activity, and finances."
-        icon="TrendingUp"
-        color="#10b981"
+        subtitle="The last 30 days, from what you logged."
         actions={
-          <div className="flex gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => { runScheduler.mutate(); notify.info("Running scheduler…"); }}
-              disabled={runScheduler.isPending}
-              className="gap-1.5"
-              title="Advance recurring items and reset stale habit streaks"
-            >
-              <Icon name={runScheduler.isPending ? "Loader2" : "RefreshCw"} className={`h-3.5 w-3.5 ${runScheduler.isPending ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">{runScheduler.isPending ? "Running…" : "Sync"}</span>
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => downloadCSV("finance")} className="gap-1.5">
-              <Icon name="Download" className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Finances</span>
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => downloadCSV("reviews")} className="gap-1.5">
-              <Icon name="Download" className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Reviews</span>
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => downloadCSV("items")} className="gap-1.5">
-              <Icon name="Download" className="h-3.5 w-3.5" /> <span className="hidden sm:inline">All items</span>
-            </Button>
-          </div>
+          <Popover>
+            <PopoverTrigger asChild><Button variant="outline" size="sm"><Icon name="Download" /> Export CSV</Button></PopoverTrigger>
+            <PopoverContent align="end" className="w-48 p-1">
+              {([["items", "All items"], ["reviews", "Reviews and mood"], ["finance", "Money"]] as const).map(([type, name]) => (
+                <button key={type} onClick={() => downloadCSV(type)} className="block w-full rounded px-2.5 py-1.5 text-left text-sm hover:bg-accent">{name}</button>
+              ))}
+            </PopoverContent>
+          </Popover>
         }
       />
+      {!data ? (
+        <div className="grid gap-6 lg:grid-cols-2 lg:[&>*]:min-w-0">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-72 rounded-lg" />)}</div>
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-2 lg:[&>*]:min-w-0">
+          <SectionCard title="Mood and energy">
+            {data.moodTrend.length < 2 ? (
+              <EmptyState icon="Smile" title="Not enough check-ins yet" description="Check in on Today for a couple of days and your trend starts here." />
+            ) : (
+              <Chart series={MOOD} rows={data.moodTrend}>
+                <LineChart data={data.moodTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} accessibilityLayer>
+                  <CartesianGrid vertical={false} stroke="var(--border)" />
+                  <XAxis dataKey="date" tickFormatter={day} minTickGap={28} {...axis} />
+                  <YAxis domain={[1, 5]} ticks={[1, 3, 5]} width={44} tickFormatter={(v) => MOODS[v - 1].label} {...axis} />
+                  <Tooltip content={<Tip series={MOOD} />} cursor={{ stroke: "var(--input)" }} />
+                  {MOOD.map((s) => <Line key={s.key} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 5, stroke: "var(--card)", strokeWidth: 2 }} connectNulls isAnimationActive={false} />)}
+                </LineChart>
+              </Chart>
+            )}
+          </SectionCard>
 
-      {/* Top stat row */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile label="Reviews (30d)" value={data.reviewCount} icon="NotebookPen" color="#a78bfa" />
-        <StatTile label="Avg consistency" value={`${Math.round(data.habitMatrix.reduce((s: number, h: any) => s + h.consistency, 0) / (data.habitMatrix.length || 1))}%`} icon="Repeat" color="#10b981" />
-        <StatTile label="Monthly net" value={`$${data.finance.net.toLocaleString()}`} icon="Wallet" color={data.finance.net >= 0 ? "#10b981" : "#f43f5e"} />
-        <StatTile label="Active projects" value={data.projectHealth.length} icon="FolderKanban" color="#06b6d4" />
-      </div>
+          <SectionCard title="Added and finished">
+            <Chart series={ACTIVITY} rows={data.dailyActivity}>
+              <BarChart data={data.dailyActivity} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={1} barCategoryGap="20%" accessibilityLayer>
+                <CartesianGrid vertical={false} stroke="var(--border)" />
+                <XAxis dataKey="date" tickFormatter={day} minTickGap={28} {...axis} />
+                <YAxis allowDecimals={false} width={28} {...axis} />
+                <Tooltip content={<Tip series={ACTIVITY} />} cursor={{ fill: "var(--accent)" }} />
+                {ACTIVITY.map((s) => <Bar key={s.key} dataKey={s.key} fill={s.color} radius={[2, 2, 0, 0]} isAnimationActive={false} />)}
+              </BarChart>
+            </Chart>
+          </SectionCard>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Mood & Energy trend */}
-        <SectionCard title="Mood & Energy trend" icon="Heart">
-          {moodData.length === 0 ? (
-            <EmptyChart message="Log a daily reflection to see your mood trend." />
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <LineChart data={moodData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.4} />
-                <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} />
-                <YAxis domain={[0, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} width={28} />
-                <Tooltip
-                  contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, fontSize: 12, color: "var(--foreground)" }}
-                  labelStyle={{ color: "var(--muted-foreground)" }}
-                  itemStyle={{ color: "var(--foreground)" }}
-                />
-                <Line type="monotone" dataKey="mood" stroke="#ec4899" strokeWidth={2.5} dot={{ r: 3, fill: "#ec4899" }} activeDot={{ r: 5 }} />
-                <Line type="monotone" dataKey="energy" stroke="#f59e0b" strokeWidth={2.5} dot={{ r: 3, fill: "#f59e0b" }} activeDot={{ r: 5 }} strokeDasharray="4 3" />
-              </LineChart>
-            </ResponsiveContainer>
+          {data.patterns.length > 0 && (
+            <SectionCard title="Habits and mood">
+              <p className="-mt-1 mb-3 text-sm text-muted-foreground">Your average mood out of 5 on days with and without each habit, over 90 days. A pattern, not proof.</p>
+              <table className="w-full text-sm">
+                <thead><tr className="text-left text-muted-foreground"><th className="pb-1.5 font-normal">Habit</th><th className="pb-1.5 text-right font-normal">With</th><th className="pb-1.5 text-right font-normal">Without</th><th className="pb-1.5 text-right font-normal">Change</th></tr></thead>
+                <tbody className="divide-y divide-border">
+                  {data.patterns.map((p: any) => {
+                    const change = Math.round((p.with - p.without) * 10) / 10;
+                    return (
+                      <tr key={p.id} className="tabular-nums">
+                        <th scope="row" className="py-2 pr-3 text-left font-medium">{p.title}</th>
+                        <td className="py-2 text-right" title={`${p.daysWith} days`}>{p.with.toFixed(1)}</td>
+                        <td className="py-2 text-right" title={`${p.daysWithout} days`}>{p.without.toFixed(1)}</td>
+                        <td className={cn("py-2 text-right font-medium", change > 0 && "text-primary", change < 0 && "text-destructive")}>{change > 0 ? "+" : change < 0 ? "−" : ""}{Math.abs(change).toFixed(1)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </SectionCard>
           )}
-          <div className="mt-2 flex justify-center gap-4 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-full bg-pink-500" /> Mood</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-full bg-amber-500" /> Energy</span>
-          </div>
-        </SectionCard>
 
-        {/* Activity (created vs completed) */}
-        <SectionCard title="Activity (30 days)" icon="Activity">
-          <ResponsiveContainer width="100%" height={220}>
-            <AreaChart data={activityData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-              <defs>
-                <linearGradient id="gCreated" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#06b6d4" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="gCompleted" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.4} />
-              <XAxis dataKey="date" tick={{ fontSize: 10, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} interval={4} />
-              <YAxis tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} tickLine={false} axisLine={false} width={28} allowDecimals={false} />
-              <Tooltip
-                contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, fontSize: 12, color: "var(--foreground)" }}
-                labelStyle={{ color: "var(--muted-foreground)" }}
-                itemStyle={{ color: "var(--foreground)" }}
-              />
-              <Area type="monotone" dataKey="created" stroke="#06b6d4" strokeWidth={2} fill="url(#gCreated)" />
-              <Area type="monotone" dataKey="completed" stroke="#10b981" strokeWidth={2} fill="url(#gCompleted)" />
-            </AreaChart>
-          </ResponsiveContainer>
-          <div className="mt-2 flex justify-center gap-4 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-full bg-cyan-500" /> Created</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded-full bg-emerald-500" /> Completed</span>
-          </div>
-        </SectionCard>
-
-        {/* Habit consistency heatmap */}
-        <SectionCard title="Habit consistency (14 days)" icon="Repeat">
-          {data.habitMatrix.length === 0 ? (
-            <EmptyChart message="No active habits yet. Create one in Time & Action." />
-          ) : (
-            <div className="space-y-3">
-              {data.habitMatrix.map((h: any) => (
-                <div key={h.id} className="flex items-center gap-3">
-                  <div className="w-32 flex-shrink-0 truncate text-xs font-medium">{h.title}</div>
-                  <div className="flex flex-1 gap-1">
-                    {h.days.map((d: any, i: number) => (
-                      <motion.div
-                        key={i}
-                        initial={{ scale: 0.8, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        transition={{ delay: i * 0.02 }}
-                        className="h-6 flex-1 rounded-sm"
-                        title={`${fmtDate(d.date, "MMM d")}: ${d.done ? "done" : "—"}`}
-                        style={{
-                          background: d.done ? "#10b981" : "var(--muted)",
-                          opacity: d.done ? 1 : 0.4,
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <div className="w-10 text-right text-xs font-semibold tabular-nums text-muted-foreground">{h.consistency}%</div>
-                </div>
-              ))}
-              <div className="flex justify-end gap-1 pt-1 text-[10px] text-muted-foreground">
-                <span>14 days ago</span><span>→</span><span>today</span>
-              </div>
-            </div>
+          {data.habitMatrix.length > 0 && (
+            <SectionCard title="Habits, last 14 days">
+              <ul className="space-y-3">
+                {data.habitMatrix.map((h: any) => (
+                  <li key={h.id} className="flex items-center gap-3 text-sm">
+                    <span className="w-28 shrink-0 truncate sm:w-36">{h.title}</span>
+                    <span className="flex flex-1 gap-1" aria-hidden="true">
+                      {h.days.map((d: any) => <span key={d.date} title={`${day(d.date)}: ${d.done ? "done" : "not done"}`} className={cn("h-5 flex-1 rounded-[3px]", d.done ? "bg-primary" : "bg-muted")} />)}
+                    </span>
+                    <span className="w-10 text-right tabular-nums text-muted-foreground">{h.consistency}%</span>
+                  </li>
+                ))}
+              </ul>
+            </SectionCard>
           )}
-        </SectionCard>
 
-        {/* Finance breakdown */}
-        <SectionCard title="Monthly finances" icon="Wallet">
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="rounded-xl bg-emerald-500/10 p-3">
-              <div className="text-[10px] uppercase tracking-wide text-emerald-600">Income</div>
-              <div className="mt-1 text-xl font-bold text-emerald-600">${data.finance.income.toLocaleString()}</div>
-            </div>
-            <div className="rounded-xl bg-rose-500/10 p-3">
-              <div className="text-[10px] uppercase tracking-wide text-rose-500">Expenses</div>
-              <div className="mt-1 text-xl font-bold text-rose-500">${data.finance.expenses.toLocaleString()}</div>
-            </div>
-            <div className="rounded-xl bg-muted p-3">
-              <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Net</div>
-              <div className={`mt-1 text-xl font-bold ${data.finance.net >= 0 ? "text-emerald-600" : "text-rose-500"}`}>
-                {data.finance.net >= 0 ? "+" : "−"}${Math.abs(data.finance.net).toLocaleString()}
-              </div>
-            </div>
-          </div>
-          {data.finance.subscriptions > 0 && (
-            <div className="mt-3 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
-              <span className="inline-flex items-center gap-1.5 text-amber-600">
-                <Icon name="Repeat" className="h-3.5 w-3.5" /> Monthly subscriptions
-              </span>
-              <span className="font-semibold">${data.finance.subscriptions.toLocaleString()}/mo</span>
-            </div>
-          )}
-          {data.finance.savingsGoals.length > 0 && (
-            <div className="mt-3 space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Savings goals</div>
-              {data.finance.savingsGoals.map((g: any, i: number) => (
-                <div key={i}>
-                  <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="font-medium">{g.title}</span>
-                    <span className="text-muted-foreground">${g.current.toLocaleString()} / ${g.target.toLocaleString()}</span>
-                  </div>
-                  <Progress value={(g.current / g.target) * 100} className="h-1.5" />
-                </div>
-              ))}
-            </div>
-          )}
-        </SectionCard>
-      </div>
+          {(data.finance.income > 0 || data.finance.expenses > 0) && <SectionCard title="Money in a typical month"><MoneySummary finance={data.finance} /></SectionCard>}
 
-      {/* Project health */}
-      {data.projectHealth.length > 0 && (
-        <SectionCard title="Project health" icon="FolderKanban">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {data.projectHealth.map((p: any) => (
-              <motion.button
-                key={p.id}
-                layout
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                onClick={() => openProject(p.id)}
-                className="rounded-xl border border-border/60 p-4 text-left transition-all hover:border-border hover:shadow-sm"
-              >
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-full" style={{ background: p.color }} />
-                  <span className="flex-1 truncate text-sm font-semibold">{p.name}</span>
-                  {p.overdue > 0 && (
-                    <span className="rounded-full bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-500">{p.overdue} overdue</span>
-                  )}
-                </div>
-                <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>{p.done}/{p.total} tasks</span>
-                  <span className="font-semibold" style={{ color: p.color }}>{p.progress}%</span>
-                </div>
-                <Progress value={p.progress} className="h-1.5" />
-                {p.targetDate && (
-                  <p className="mt-2 text-[10px] text-muted-foreground">Target: {smartDate(p.targetDate)}</p>
-                )}
-              </motion.button>
-            ))}
-          </div>
-        </SectionCard>
+          {data.projectHealth.length > 0 && (
+            <SectionCard title="Projects">
+              <ul className="divide-y divide-border">
+                {data.projectHealth.map((p: any) => (
+                  <li key={p.id}>
+                    <button onClick={() => openProject(p.id)} className="block w-full py-2.5 text-left">
+                      <span className="mb-1.5 flex justify-between gap-3 text-sm">
+                        <span className="truncate">{p.name}</span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">{p.done} of {p.total} tasks</span>
+                      </span>
+                      <span className="block h-1.5 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full" style={{ width: `${p.progress}%`, background: p.color }} /></span>
+                      {(p.overdue > 0 || p.targetDate) && (
+                        <span className="mt-1.5 flex gap-3 text-xs text-muted-foreground">
+                          {p.overdue > 0 && <span className="text-destructive">{p.overdue} overdue</span>}
+                          {p.targetDate && <span>Target: {smartDate(p.targetDate)}</span>}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </SectionCard>
+          )}
+        </div>
       )}
     </div>
   );
 }
 
-function StatTile({ label, value, icon, color }: { label: string; value: string | number; icon: string; color: string }) {
+function Key({ color }: { color: string }) {
+  return <span className="size-2.5 rounded-[3px]" style={{ background: color }} />;
+}
+
+/** A chart with its legend and the same numbers as a table. */
+function Chart({ series, rows, children }: { series: Series[]; rows: any[]; children: React.ReactElement }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex items-center gap-2.5 rounded-xl border border-border/60 bg-card/40 px-3 py-2.5"
-    >
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: `${color}1a`, color }}>
-        <Icon name={icon} className="h-4 w-4" />
-      </span>
-      <div>
-        <div className="text-lg font-semibold leading-none">{value}</div>
-        <div className="mt-0.5 text-[11px] text-muted-foreground">{label}</div>
-      </div>
-    </motion.div>
+    <>
+      <div className="mb-2 flex gap-4 text-sm text-muted-foreground">{series.map((s) => <span key={s.key} className="flex items-center gap-1.5"><Key color={s.color} />{s.name}</span>)}</div>
+      <ResponsiveContainer width="100%" height={220}>{children}</ResponsiveContainer>
+      <details className="mt-3 text-sm">
+        <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">Show as table</summary>
+        <div className="mt-2 max-h-56 overflow-y-auto">
+          <table className="w-full tabular-nums">
+            <thead><tr className="text-left"><th className="py-1 font-medium">Day</th>{series.map((s) => <th key={s.key} className="py-1 text-right font-medium">{s.name}</th>)}</tr></thead>
+            <tbody>{[...rows].reverse().map((r, i) => <tr key={i} className="border-t border-border"><td className="py-1">{day(r.date)}</td>{series.map((s) => <td key={s.key} className="py-1 text-right">{r[s.key] ?? ""}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      </details>
+    </>
   );
 }
 
-function EmptyChart({ message }: { message: string }) {
+function Tip({ active, payload, label, series }: any) {
+  if (!active || !payload?.length) return null;
   return (
-    <div className="flex h-[200px] flex-col items-center justify-center text-center text-sm text-muted-foreground">
-      <Icon name="BarChart3" className="mb-2 h-8 w-8 opacity-30" />
-      {message}
+    <div className="rounded-md border border-border bg-popover px-3 py-2 text-sm">
+      <p className="mb-1 text-muted-foreground">{fmtDate(label, "EEE d MMM")}</p>
+      {series.map((s: Series) => <p key={s.key} className="flex items-center gap-2"><Key color={s.color} />{s.name}<span className="ml-auto pl-4 font-medium tabular-nums">{payload[0].payload[s.key] ?? "none"}</span></p>)}
     </div>
   );
 }

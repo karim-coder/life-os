@@ -1,6 +1,12 @@
 "use client";
 
-import { useLifeOS } from "@/store/life-os";
+import { useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLifeOS, type ViewKey } from "@/store/life-os";
+import { NAV, fromPath, toPath, viewName } from "@/lib/routes";
+import { api } from "@/lib/hooks";
+import { isShortcut } from "@/lib/shortcut";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { QuickCapture } from "./quick-capture";
@@ -10,100 +16,107 @@ import { CommandPalette } from "./command-palette";
 import { ShortcutsHelp } from "./shortcuts-help";
 import { NotificationManager } from "./notifications";
 import { OnboardingFlow } from "./onboarding-flow";
-import { AnimatePresence, motion } from "framer-motion";
 import { DashboardView } from "./views/dashboard-view";
-import { InboxView } from "./views/inbox-view";
-import { CalendarView } from "./views/calendar-view";
-import { ProjectsView } from "./views/projects-view";
-import { ReviewsView } from "./views/reviews-view";
-import { DomainView } from "./views/domain-view";
-import { AllItemsView } from "./views/all-items-view";
-import { FocusView } from "./views/focus-view";
-import { InsightsView } from "./views/insights-view";
-import { GraphView } from "./views/graph-view";
-import { AgendaView } from "./views/agenda-view";
-import { SanctuaryView } from "./views/sanctuary-view";
-import { JournalEditorView } from "./views/journal-editor-view";
-import { SettingsView } from "./views/settings-view";
-import { Icon } from "./icon";
-import { useEffect } from "react";
+
+// Each view is its own download, so opening the app stays quick.
+const loading = () => <div className="skeleton h-40 rounded-lg" aria-label="Loading" />;
+const VIEWS: Partial<Record<ViewKey, React.ComponentType>> = {
+  dashboard: DashboardView,
+  inbox: dynamic(() => import("./views/inbox-view").then((m) => m.InboxView), { loading }),
+  tasks: dynamic(() => import("./views/tasks-view").then((m) => m.TasksView), { loading }),
+  calendar: dynamic(() => import("./views/calendar-view").then((m) => m.CalendarView), { loading }),
+  agenda: dynamic(() => import("./views/agenda-view").then((m) => m.AgendaView), { loading }),
+  habits: dynamic(() => import("./views/habits-view").then((m) => m.HabitsView), { loading }),
+  focus: dynamic(() => import("./views/focus-view").then((m) => m.FocusView), { loading }),
+  projects: dynamic(() => import("./views/projects-view").then((m) => m.ProjectsView), { loading }),
+  graph: dynamic(() => import("./views/graph-view").then((m) => m.GraphView), { loading }),
+  sanctuary: dynamic(() => import("./views/sanctuary-view").then((m) => m.SanctuaryView), { loading }),
+  journal: dynamic(() => import("./views/journal-editor-view").then((m) => m.JournalEditorView), { loading }),
+  reviews: dynamic(() => import("./views/reviews-view").then((m) => m.ReviewsView), { loading }),
+  insights: dynamic(() => import("./views/insights-view").then((m) => m.InsightsView), { loading }),
+  all: dynamic(() => import("./views/all-items-view").then((m) => m.AllItemsView), { loading }),
+  settings: dynamic(() => import("./views/settings-view").then((m) => m.SettingsView), { loading }),
+};
+const DomainView = dynamic(() => import("./views/domain-view").then((m) => m.DomainView), { loading });
+
+/** Keeps the address bar and the store in step, in both directions. */
+function useAddress() {
+  useEffect(() => {
+    const read = () => useLifeOS.getState().goTo(fromPath(window.location.pathname, window.location.search));
+    read();
+    const stop = useLifeOS.subscribe((state) => {
+      const path = toPath(state);
+      if (path === window.location.pathname + window.location.search) return;
+      const samePage = path.split("?")[0] === window.location.pathname;
+      window.history[samePage ? "replaceState" : "pushState"](null, "", path);
+    });
+    window.addEventListener("popstate", read);
+    return () => {
+      stop();
+      window.removeEventListener("popstate", read);
+    };
+  }, []);
+}
 
 export function Shell() {
-  const { view, setQuickCaptureOpen, setCommandOpen, setView } = useLifeOS();
+  useAddress();
+  const ready = useLifeOS((s) => s.ready);
+  const view = useLifeOS((s) => s.view);
+  const setView = useLifeOS((s) => s.setView);
+  const main = useRef<HTMLElement>(null);
+  const qc = useQueryClient();
 
-  // global hotkeys: "/" focuses search, "g + key" Vim-style navigation
   useEffect(() => {
-    let gPressed = false;
-    let gTimer: ReturnType<typeof setTimeout> | null = null;
-
+    let waiting = 0; // time until which "g" is waiting for its second key
     function handler(e: KeyboardEvent) {
-      const tag = (document.activeElement?.tagName || "").toLowerCase();
-      const inField = tag === "input" || tag === "textarea";
-      if (inField) return;
-
-      if (e.key === "/") {
-        e.preventDefault();
-        const input = document.querySelector<HTMLInputElement>('input[placeholder="Search your brain…"]');
-        input?.focus();
-        return;
-      }
-
-      // g + key navigation
-      if (gPressed) {
-        const map: Record<string, any> = {
-          d: "dashboard", i: "inbox", c: "calendar", a: "agenda",
-          f: "focus", p: "projects", g: "graph", r: "reviews", s: "insights", n: "sanctuary",
-        };
-        const target = map[e.key.toLowerCase()];
+      if (!isShortcut(e)) return;
+      const key = e.key.toLowerCase();
+      if (Date.now() < waiting) {
+        waiting = 0;
+        const target = NAV.find((n) => n.hotkey === key);
         if (target) {
           e.preventDefault();
-          setView(target);
+          setView(target.key);
         }
-        gPressed = false;
-        if (gTimer) clearTimeout(gTimer);
-        return;
-      }
-
-      if (e.key.toLowerCase() === "g" && !e.metaKey && !e.ctrlKey) {
-        gPressed = true;
-        if (gTimer) clearTimeout(gTimer);
-        gTimer = setTimeout(() => { gPressed = false; }, 800);
-        return;
+      } else if (key === "g") {
+        waiting = Date.now() + 1000;
+      } else if (key === "/") {
+        e.preventDefault();
+        document.getElementById("search")?.focus();
       }
     }
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [setView]);
 
-  // Run scheduler on mount (advances recurring items, resets stale streaks)
+  // Moves recurring bills on and wakes snoozed items.
   useEffect(() => {
-    fetch("/api/scheduler", { method: "POST" }).catch(() => {});
-  }, []);
+    api("/api/scheduler", "POST")
+      .then(({ summary }) => (summary.financeUpdated || summary.woken) && qc.invalidateQueries())
+      .catch(() => {});
+  }, [qc]);
 
+  useEffect(() => {
+    if (!ready) return;
+    main.current?.scrollTo(0, 0);
+    document.title = `${viewName(view)} | Life OS`;
+  }, [view, ready]);
+
+  const View = VIEWS[view];
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-dvh overflow-hidden bg-background">
+      <a href="#main" className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:absolute focus:left-3 focus:top-3">
+        Skip to content
+      </a>
       <Sidebar />
-
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={view}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.2 }}
-              >
-                <ViewSwitcher view={view} />
-              </motion.div>
-            </AnimatePresence>
+        <main id="main" ref={main} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
+          <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pt-8">
+            {!ready ? loading() : View ? <View /> : <DomainView key={view} domainKey={view} />}
           </div>
-          <Footer onQuickCapture={() => setQuickCaptureOpen(true)} onCommand={() => setCommandOpen(true)} />
         </main>
       </div>
-
       <QuickCapture />
       <ItemEditor />
       <ItemDetailSheet />
@@ -112,54 +125,5 @@ export function Shell() {
       <NotificationManager />
       <OnboardingFlow />
     </div>
-  );
-}
-
-function ViewSwitcher({ view }: { view: string }) {
-  if (view === "dashboard") return <DashboardView />;
-  if (view === "inbox") return <InboxView />;
-  if (view === "calendar") return <CalendarView />;
-  if (view === "agenda") return <AgendaView />;
-  if (view === "focus") return <FocusView />;
-  if (view === "projects") return <ProjectsView />;
-  if (view === "graph") return <GraphView />;
-  if (view === "sanctuary") return <SanctuaryView />;
-  if (view === "journal") return <JournalEditorView />;
-  if (view === "reviews") return <ReviewsView />;
-  if (view === "insights") return <InsightsView />;
-  if (view === "all") return <AllItemsView />;
-  if (view === "settings") return <SettingsView />;
-  // domains
-  return <DomainView domainKey={view} />;
-}
-
-function Footer({ onQuickCapture, onCommand }: { onQuickCapture: () => void; onCommand: () => void }) {
-  return (
-    <footer className="mt-auto border-t border-border/60 bg-background/60 px-4 py-4 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 text-xs text-muted-foreground sm:flex-row">
-        <div className="flex items-center gap-1.5">
-          <Icon name="Brain" className="h-3.5 w-3.5 text-emerald-500" />
-          <span className="font-medium">Life OS</span>
-          <span className="text-muted-foreground/60">·</span>
-          <span>Your digital brain, interconnected.</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <button onClick={onCommand} className="hidden items-center gap-1 hover:text-foreground sm:inline-flex">
-            <kbd className="rounded border border-border bg-muted px-1">⌘P</kbd> command
-          </button>
-          <span className="hidden text-muted-foreground/60 sm:inline">·</span>
-          <span className="hidden sm:inline">
-            <kbd className="rounded border border-border bg-muted px-1">⌘K</kbd> capture
-            <span className="mx-1">·</span>
-            <kbd className="rounded border border-border bg-muted px-1">⌘P</kbd> command
-            <span className="mx-1">·</span>
-            <kbd className="rounded border border-border bg-muted px-1">?</kbd> help
-          </span>
-          <button onClick={onQuickCapture} className="inline-flex items-center gap-1 text-emerald-600 hover:underline dark:text-emerald-400">
-            <Icon name="Zap" className="h-3 w-3" /> Quick Capture
-          </button>
-        </div>
-      </div>
-    </footer>
   );
 }

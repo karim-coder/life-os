@@ -1,66 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Icon } from "./icon";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { NAV } from "@/lib/routes";
+import { isShortcut } from "@/lib/shortcut";
 
-interface ShortcutGroup {
-  title: string;
-  shortcuts: { keys: string[]; desc: string; icon: string }[];
-}
-
-const SHORTCUT_GROUPS: ShortcutGroup[] = [
-  {
-    title: "Global",
-    shortcuts: [
-      { keys: ["⌘", "K"], desc: "Quick Capture to inbox", icon: "Zap" },
-      { keys: ["⌘", "P"], desc: "Open Command Palette", icon: "Command" },
-      { keys: ["/"], desc: "Focus the search bar", icon: "Search" },
-      { keys: ["?"], desc: "Show this shortcuts cheat sheet", icon: "Keyboard" },
-    ],
-  },
-  {
-    title: "Quick Capture",
-    shortcuts: [
-      { keys: ["Enter"], desc: "Capture to inbox", icon: "Inbox" },
-      { keys: ["⌘", "Enter"], desc: "Create as active item", icon: "PlusCircle" },
-      { keys: ["Shift", "Enter"], desc: "New line in text", icon: "CornerDownLeft" },
-      { keys: ["Esc"], desc: "Close dialog", icon: "X" },
-      { keys: ["1–6"], desc: "Switch item type", icon: "ListFilter" },
-    ],
-  },
-  {
-    title: "Navigation",
-    shortcuts: [
-      { keys: ["G", "D"], desc: "Go to Dashboard", icon: "LayoutDashboard" },
-      { keys: ["G", "I"], desc: "Go to Inbox", icon: "Inbox" },
-      { keys: ["G", "C"], desc: "Go to Calendar", icon: "CalendarDays" },
-      { keys: ["G", "A"], desc: "Go to Agenda", icon: "CalendarRange" },
-      { keys: ["G", "F"], desc: "Go to Focus timer", icon: "Brain" },
-      { keys: ["G", "P"], desc: "Go to Projects", icon: "FolderKanban" },
-      { keys: ["G", "G"], desc: "Go to Brain Graph", icon: "Network" },
-      { keys: ["G", "R"], desc: "Go to Reviews", icon: "NotebookPen" },
-      { keys: ["G", "S"], desc: "Go to Insights", icon: "TrendingUp" },
-    ],
-  },
+const GROUPS: [string, [string[], string][]][] = [
+  ["Anywhere", [
+    [["⌘ K"], "Quick add"],
+    [["⌘ P"], "Command palette"],
+    [["/"], "Search"],
+    [["?"], "This list"],
+  ]],
+  ["In quick add", [
+    [["Enter"], "Save to inbox"],
+    [["⌘ Enter"], "Add straight away"],
+    [["Alt 1–6"], "Choose a type"],
+  ]],
+  ["Go to", NAV.map((n) => [["G", n.hotkey.toUpperCase()], n.name])],
+];
+const WORDS = [
+  ["tomorrow 9am, friday, 14 july, in 3 days", "Sets the due date"],
+  ["!low !medium !high !urgent", "Sets the priority"],
+  ["#home", "Adds a tag"],
+  ["every day, every monday, every month", "Makes it repeat"],
 ];
 
 export function ShortcutsHelp() {
   const [open, setOpen] = useState(false);
-
   useEffect(() => {
     function handler(e: KeyboardEvent) {
-      const tag = (document.activeElement?.tagName || "").toLowerCase();
-      const inField = tag === "input" || tag === "textarea";
-      if (e.key === "?" && !inField) {
+      if (e.key === "?" && isShortcut(e)) {
         e.preventDefault();
-        setOpen((o) => !o);
+        setOpen(true);
       }
     }
     window.addEventListener("keydown", handler);
@@ -69,45 +41,29 @@ export function ShortcutsHelp() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Icon name="Keyboard" className="h-5 w-5 text-violet-500" />
-            Keyboard Shortcuts
-          </DialogTitle>
-          <DialogDescription>Navigate your Life OS at the speed of thought.</DialogDescription>
+          <DialogTitle className="font-display text-xl">Keyboard shortcuts</DialogTitle>
+          <DialogDescription>Use Ctrl instead of ⌘ on Windows and Linux.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2">
-          {SHORTCUT_GROUPS.map((group) => (
-            <div key={group.title}>
-              <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                {group.title}
-              </h3>
-              <div className="grid gap-1">
-                {group.shortcuts.map((s, i) => (
-                  <div
-                    key={i}
-                    className="flex items-center justify-between rounded-lg px-2 py-1.5 odd:bg-muted/30"
-                  >
-                    <span className="flex items-center gap-2 text-sm">
-                      <Icon name={s.icon} className="h-3.5 w-3.5 text-muted-foreground" />
-                      {s.desc}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      {s.keys.map((k, j) => (
-                        <kbd
-                          key={j}
-                          className="rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold shadow-sm"
-                        >
-                          {k}
-                        </kbd>
-                      ))}
-                    </span>
+        <div className="gap-8 sm:columns-2">
+          {GROUPS.map(([title, rows]) => (
+            <section key={title} className="mb-5 break-inside-avoid">
+              <h3 className="mb-1 text-sm font-semibold">{title}</h3>
+              <dl>
+                {rows.map(([keys, desc]) => (
+                  <div key={desc} className="flex items-center justify-between py-1 text-sm">
+                    <dt className="text-muted-foreground">{desc}</dt>
+                    <dd className="flex gap-1">{keys.map((k) => <kbd key={k} className="rounded border border-border bg-muted px-1.5 py-0.5 text-xs">{k}</kbd>)}</dd>
                   </div>
                 ))}
-              </div>
-            </div>
+              </dl>
+            </section>
           ))}
+          <section className="break-inside-avoid">
+            <h3 className="mb-1 text-sm font-semibold">Words quick add understands</h3>
+            {WORDS.map(([words, desc]) => <p key={words} className="py-1 text-sm"><span className="font-medium">{words}</span><br /><span className="text-muted-foreground">{desc}</span></p>)}
+          </section>
         </div>
       </DialogContent>
     </Dialog>

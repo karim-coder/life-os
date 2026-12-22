@@ -1,358 +1,126 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { useLifeOS } from "@/store/life-os";
-import { useItems, useToggleHabit } from "@/lib/hooks";
-import { Icon } from "../icon";
-import { Button } from "@/components/ui/button";
-import { PageHeader, SectionCard } from "../layout";
-import { motion, AnimatePresence } from "framer-motion";
-import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
+import { useItems } from "@/lib/hooks";
 import { fmtDate } from "@/lib/dates";
+import { cn } from "@/lib/utils";
+import { useLifeOS } from "@/store/life-os";
+import { Button } from "@/components/ui/button";
+import { Icon } from "../icon";
+import { PageHeader, SectionCard } from "../layout";
 
-type BreathPhase = "inhale" | "hold-in" | "exhale" | "hold-out";
-const BREATH_CYCLE: { phase: BreathPhase; label: string; secs: number }[] = [
-  { phase: "inhale", label: "Breathe in", secs: 4 },
-  { phase: "hold-in", label: "Hold", secs: 4 },
-  { phase: "exhale", label: "Breathe out", secs: 6 },
-  { phase: "hold-out", label: "Rest", secs: 2 },
+/** Seconds to breathe in, hold, breathe out, and rest. */
+const PATTERNS = [
+  { name: "Calm", steps: [4, 4, 6, 2] },
+  { name: "Box", steps: [4, 4, 4, 4] },
+  { name: "Wind down", steps: [4, 7, 8, 0] },
 ];
+const WORDS = ["Breathe in", "Hold", "Breathe out", "Rest"];
 
-export function SanctuaryView() {
-  const { openItemDetail, openItemEditor, setView, openJournalEditor } = useLifeOS();
-  const { data, isLoading } = useItems({ type: "affirmation,vision,journal", status: "active,done" });
-  const toggleHabit = useToggleHabit();
-
-  const affirmations = (data?.items || []).filter((i: any) => i.type === "affirmation");
-  const visions = (data?.items || []).filter((i: any) => i.type === "vision");
-  const journals = (data?.items || []).filter((i: any) => i.type === "journal")
-    .sort((a: any, b: any) => new Date(b.scheduledAt || b.createdAt).getTime() - new Date(a.scheduledAt || a.createdAt).getTime());
-
-  // Daily affirmation — rotate by day of year
-  const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000);
-  const dailyAffirmation = affirmations.length > 0 ? affirmations[dayOfYear % affirmations.length] : null;
-
-  // Breathing exercise state
-  const [breathing, setBreathing] = useState(false);
-  const [breathPhase, setBreathPhase] = useState(0);
-  const [cycleCount, setCycleCount] = useState(0);
-  const breathTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+function Breathing() {
+  const [pattern, setPattern] = useState(PATTERNS[0]);
+  const [step, setStep] = useState<number | null>(null);
+  const [rounds, setRounds] = useState(0);
+  const running = step !== null;
 
   useEffect(() => {
-    if (!breathing) return;
-    const current = BREATH_CYCLE[breathPhase];
-    breathTimer.current = setTimeout(() => {
-      const next = (breathPhase + 1) % BREATH_CYCLE.length;
-      setBreathPhase(next);
-      if (next === 0) setCycleCount((c) => c + 1);
-    }, current.secs * 1000);
-    return () => {
-      if (breathTimer.current) clearTimeout(breathTimer.current);
-    };
-  }, [breathing, breathPhase]);
+    if (step === null) return;
+    const timer = setTimeout(() => {
+      let next = (step + 1) % 4;
+      if (!pattern.steps[next]) next = (next + 1) % 4;
+      if (next === 0) setRounds((r) => r + 1);
+      setStep(next);
+    }, pattern.steps[step] * 1000);
+    return () => clearTimeout(timer);
+  }, [step, pattern]);
 
-  function stopBreathing() {
-    setBreathing(false);
-    setBreathPhase(0);
-    setCycleCount(0);
-    if (breathTimer.current) clearTimeout(breathTimer.current);
-  }
-
-  const currentBreath = BREATH_CYCLE[breathPhase];
-  const breathScale = breathing
-    ? currentBreath.phase === "inhale"
-      ? 1
-      : currentBreath.phase === "exhale"
-        ? 0.4
-        : breathPhase === 1 ? 1 : 0.4
-    : 0.6;
-
-  if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <PageHeader
-          title="Sanctuary"
-          subtitle="A quiet space for your mind. Breathe, reflect, reconnect with what matters."
-          icon="Leaf"
-          color="#a78bfa"
-          actions={
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => openJournalEditor(null)} className="gap-1.5 border-violet-500/30 text-violet-600 hover:bg-violet-500/10">
-                <Icon name="PenLine" className="h-3.5 w-3.5" /> Write journal
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setView("mind_soul")} className="gap-1.5">
-                <Icon name="ArrowLeft" className="h-3.5 w-3.5" /> Back
-              </Button>
-            </div>
-          }
-        />
-
-        {/* Daily affirmation skeleton */}
-        <div className="relative overflow-hidden rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-500/10 via-fuchsia-500/5 to-transparent p-8 text-center">
-          <div className="mx-auto max-w-2xl space-y-3">
-            <div className="mx-auto h-4 w-32 skeleton rounded bg-muted/40" />
-            <div className="mx-auto h-8 w-96 skeleton rounded bg-muted/40" />
-            <div className="mx-auto h-4 w-48 skeleton rounded bg-muted/30" />
-            <div className="mt-4 flex justify-center gap-2">
-              <div className="h-8 w-28 skeleton rounded-md bg-muted/30" />
-              <div className="h-8 w-32 skeleton rounded-md bg-muted/30" />
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Breathing exercise — renders immediately, no skeleton needed */}
-          <SectionCard className="overflow-hidden">
-            <div className="flex flex-col items-center justify-center py-8">
-              <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Box Breathing</h3>
-              <p className="mb-8 text-xs text-muted-foreground">4-4-6-2 pattern to calm your nervous system</p>
-              <div className="h-40 w-40 skeleton rounded-full bg-muted/30" />
-              <div className="mt-8 h-10 w-36 skeleton rounded-lg bg-muted/40" />
-            </div>
-          </SectionCard>
-
-          {/* Vision board skeleton */}
-          <SectionCard title="Your visions" icon="Eye">
-            <div className="space-y-3">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="rounded-xl border border-border/40 bg-gradient-to-br from-violet-500/5 to-transparent p-4">
-                  <div className="flex items-start gap-3">
-                    <div className="h-8 w-8 skeleton rounded-lg bg-muted/40" />
-                    <div className="flex-1 space-y-2">
-                      <div className="h-4 w-2/3 skeleton rounded bg-muted/40" />
-                      <div className="h-3 w-full skeleton rounded bg-muted/30" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </SectionCard>
-        </div>
-
-        {/* Recent reflections skeleton */}
-        <SectionCard title="Recent reflections" icon="BookHeart">
-          <div className="grid gap-3 sm:grid-cols-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="rounded-xl border border-border/40 p-4">
-                <div className="mb-2 flex items-center gap-2">
-                  <div className="h-3 w-3 skeleton rounded bg-muted/30" />
-                  <div className="h-3 w-24 skeleton rounded bg-muted/30" />
-                </div>
-                <div className="h-4 w-2/3 skeleton rounded bg-muted/40" />
-                <div className="mt-2 h-3 w-full skeleton rounded bg-muted/30" />
-              </div>
-            ))}
-          </div>
-        </SectionCard>
+  const large = step === 0 || step === 1;
+  return (
+    <SectionCard className="flex flex-col items-center text-center">
+      <div className="flex justify-center gap-1 rounded-md bg-muted p-1">
+        {PATTERNS.map((p) => (
+          <button key={p.name} disabled={running} aria-pressed={p === pattern} onClick={() => setPattern(p)} className={cn("rounded px-3 py-1 text-sm disabled:opacity-60", p === pattern ? "bg-card font-medium" : "text-muted-foreground")}>{p.name}</button>
+        ))}
       </div>
-    );
-  }
+      <div className="mx-auto my-6 flex size-60 items-center justify-center rounded-full border border-border">
+        <div
+          className="flex size-56 items-center justify-center rounded-full bg-mind/20 motion-reduce:!transform-none"
+          style={{ transform: `scale(${!running ? 0.62 : large ? 1 : 0.5})`, transition: `transform ${running ? pattern.steps[step] : 0.4}s ease-in-out` }}
+        />
+        <p className="absolute font-display text-xl font-medium" aria-live="polite">{running ? WORDS[step] : pattern.steps.filter(Boolean).join("-")}</p>
+      </div>
+      <p className="mb-4 text-sm text-muted-foreground">{running ? (rounds ? `${rounds} ${rounds === 1 ? "round" : "rounds"} done` : "Follow the circle") : `In ${pattern.steps[0]}, hold ${pattern.steps[1]}, out ${pattern.steps[2]}${pattern.steps[3] ? `, rest ${pattern.steps[3]}` : ""} seconds`}</p>
+      <Button variant={running ? "outline" : "default"} onClick={() => { setRounds(0); setStep(running ? null : 0); }}>{running ? "Stop" : "Start breathing"}</Button>
+    </SectionCard>
+  );
+}
+
+export function SanctuaryView() {
+  const { openItemDetail, openItemEditor, openJournalEditor } = useLifeOS();
+  const { data, isLoading } = useItems({ type: "affirmation,vision,journal", status: "active,done" });
+  const of = (type: string) => (data?.items ?? []).filter((i: any) => i.type === type);
+  const words = of("affirmation");
+  const visions = of("vision");
+  const when = (j: any) => j.scheduledAt || j.createdAt;
+  const journal = of("journal").sort((a: any, b: any) => +new Date(when(b)) - +new Date(when(a))).slice(0, 4);
+  const now = new Date();
+  // One a day, in turn, counted from a fixed date in the user's own time zone.
+  const today = words.length ? words[Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000) % words.length] : null;
+  const add = (type: string, label: string) => <Button size="sm" variant="ghost" onClick={() => openItemEditor({ type })}><Icon name="Plus" /> {label}</Button>;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Sanctuary"
-        subtitle="A quiet space for your mind. Breathe, reflect, reconnect with what matters."
-        icon="Leaf"
-        color="#a78bfa"
-        actions={
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => openJournalEditor(null)} className="gap-1.5 border-violet-500/30 text-violet-600 hover:bg-violet-500/10">
-              <Icon name="PenLine" className="h-3.5 w-3.5" /> Write journal
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setView("mind_soul")} className="gap-1.5">
-              <Icon name="ArrowLeft" className="h-3.5 w-3.5" /> Back
-            </Button>
-          </div>
-        }
-      />
-
-      {/* Daily Affirmation Hero */}
-      {dailyAffirmation && (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="relative overflow-hidden rounded-3xl border border-violet-500/20 bg-gradient-to-br from-violet-500/10 via-fuchsia-500/5 to-transparent p-8 text-center"
-        >
-          <div className="pointer-events-none absolute -left-16 -top-16 h-48 w-48 rounded-full bg-violet-500/10 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-16 -right-16 h-48 w-48 rounded-full bg-fuchsia-500/10 blur-3xl" />
-          <div className="relative">
-            <p className="text-xs font-semibold uppercase tracking-widest text-violet-500">Today's affirmation</p>
-            <motion.blockquote
-              key={dailyAffirmation.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="mx-auto mt-3 max-w-2xl text-2xl font-medium italic leading-relaxed text-foreground sm:text-3xl"
-            >
-              “{dailyAffirmation.title}”
-            </motion.blockquote>
-            {dailyAffirmation.content && (
-              <p className="mt-3 text-sm text-muted-foreground">{dailyAffirmation.content}</p>
-            )}
-            <div className="mt-5 flex justify-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => openItemDetail(dailyAffirmation.id)} className="gap-1.5">
-                <Icon name="Heart" className="h-3.5 w-3.5" /> Reflect on this
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => openItemEditor({ type: "affirmation", domainId: dailyAffirmation.domainId })} className="gap-1.5">
-                <Icon name="Plus" className="h-3.5 w-3.5" /> Add affirmation
-              </Button>
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Breathing Exercise */}
-        <SectionCard className="overflow-hidden">
-          <div className="relative flex flex-col items-center justify-center py-8">
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-cyan-500/5 to-transparent" />
-            <h3 className="relative mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-              {breathing ? `${cycleCount} cycle${cycleCount !== 1 ? "s" : ""} complete` : "Box Breathing"}
-            </h3>
-            <p className="relative mb-8 text-xs text-muted-foreground">
-              {breathing ? "Follow the circle" : "4-4-6-2 pattern to calm your nervous system"}
-            </p>
-
-            <div className="relative flex h-64 w-64 items-center justify-center">
-              {/* ambient rings */}
-              <div className="absolute h-64 w-64 rounded-full border border-violet-500/10" />
-              <div className="absolute h-48 w-48 rounded-full border border-violet-500/15" />
-              <div className="absolute h-32 w-32 rounded-full border border-violet-500/20" />
-
-              {/* breathing circle */}
-              <motion.div
-                animate={{
-                  scale: breathScale,
-                  opacity: breathing ? 1 : 0.5,
-                }}
-                transition={{
-                  duration: currentBreath.secs,
-                  ease: "easeInOut",
-                }}
-                className="flex h-40 w-40 items-center justify-center rounded-full bg-gradient-to-br from-violet-400 to-fuchsia-500 shadow-lg"
-                style={{ boxShadow: "0 0 60px rgba(167, 139, 250, 0.3)" }}
-              >
-                <AnimatePresence mode="wait">
-                  {breathing && (
-                    <motion.div
-                      key={breathPhase}
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.3 }}
-                      className="text-center text-white"
-                    >
-                      <div className="text-lg font-semibold">{currentBreath.label}</div>
-                      <div className="text-xs opacity-80">{currentBreath.secs}s</div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.div>
-            </div>
-
-            <div className="relative mt-8">
-              {!breathing ? (
-                <Button onClick={() => setBreathing(true)} className="gap-2 bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white">
-                  <Icon name="Play" className="h-4 w-4" /> Begin breathing
-                </Button>
-              ) : (
-                <Button variant="outline" onClick={stopBreathing} className="gap-2">
-                  <Icon name="Square" className="h-4 w-4" /> End session
-                </Button>
-              )}
-            </div>
-          </div>
-        </SectionCard>
-
-        {/* Vision Board */}
-        <SectionCard title="Your visions" icon="Eye" action={
-          <Button variant="ghost" size="sm" onClick={() => openItemEditor({ type: "vision" })} className="gap-1">
-            <Icon name="Plus" className="h-3.5 w-3.5" /> Add
-          </Button>
-        }>
-          {visions.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 text-center">
-              <Icon name="Eye" className="mb-2 h-8 w-8 text-muted-foreground/40" />
-              <p className="text-sm text-muted-foreground">What do you want your life to look like?</p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={() => openItemEditor({ type: "vision" })}>
-                Write a vision
-              </Button>
-            </div>
+      <PageHeader title="Sanctuary" subtitle="Slow down for a minute." actions={<Button onClick={() => openJournalEditor(null)}><Icon name="PenLine" /> Write in your journal</Button>} />
+      {isLoading ? <div className="skeleton h-40 rounded-lg" /> : (
+        <section className="rounded-lg bg-accent px-6 py-10 text-center sm:py-14">
+          {today ? (
+            <>
+              <blockquote className="mx-auto max-w-2xl font-display text-2xl font-medium text-balance sm:text-4xl">{today.title}</blockquote>
+              {today.content && <p className="mx-auto mt-3 max-w-prose text-muted-foreground">{today.content}</p>}
+              <div className="mt-5">{add("affirmation", "Add another")}</div>
+            </>
           ) : (
-            <div className="space-y-3">
-              {visions.map((v: any, i: number) => (
-                <motion.button
-                  key={v.id}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.05 }}
-                  onClick={() => openItemDetail(v.id)}
-                  className="group block w-full rounded-xl border border-border/60 bg-gradient-to-br from-violet-500/5 to-transparent p-4 text-left transition-all hover:border-violet-500/30 hover:shadow-sm"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-violet-500">
-                      <Icon name="Eye" className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-semibold">{v.title}</h4>
-                      {v.content && (
-                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{v.content}</p>
-                      )}
-                    </div>
-                    <Icon name="ArrowUpRight" className="h-3.5 w-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-                  </div>
-                </motion.button>
-              ))}
-            </div>
+            <>
+              <p className="font-display text-2xl font-medium">What do you want to remember?</p>
+              <p className="mt-2 text-muted-foreground">Write a line to yourself and it appears here. With several, you get one a day.</p>
+              <Button className="mt-5" variant="outline" onClick={() => openItemEditor({ type: "affirmation" })}>Write an affirmation</Button>
+            </>
           )}
-        </SectionCard>
+        </section>
+      )}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-2 lg:[&>*]:min-w-0">
+        <Breathing />
+        <div className="space-y-6">
+          <SectionCard title="Visions" action={add("vision", "Add")}>
+            {visions.length ? (
+              <ul className="divide-y divide-border">
+                {visions.map((v: any) => (
+                  <li key={v.id}>
+                    <button onClick={() => openItemDetail(v.id)} className="block w-full py-2.5 text-left">
+                      <span className="block text-sm font-medium">{v.title}</span>
+                      {v.content && <span className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{v.content}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-muted-foreground">Describe a day in the life you are working towards.</p>}
+          </SectionCard>
+          <SectionCard title="Journal">
+            {journal.length ? (
+              <ul className="divide-y divide-border">
+                {journal.map((j: any) => (
+                  <li key={j.id}>
+                    <button onClick={() => openJournalEditor(j.id)} className="block w-full py-2.5 text-left">
+                      <span className="flex justify-between gap-3 text-sm"><span className="truncate font-medium">{j.title}</span><span className="shrink-0 text-muted-foreground">{fmtDate(when(j))}</span></span>
+                      {j.content && <span className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{j.content.replace(/[#*_>`]/g, "")}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-muted-foreground">Your entries appear here.</p>}
+          </SectionCard>
+        </div>
       </div>
-
-      {/* Recent journal entries */}
-      <SectionCard title="Recent reflections" icon="BookHeart" action={
-        <Button variant="ghost" size="sm" onClick={() => openJournalEditor(null)} className="gap-1 text-violet-600 hover:bg-violet-500/10">
-          <Icon name="PenLine" className="h-3.5 w-3.5" /> Write
-        </Button>
-      }>
-        {journals.length === 0 ? (
-          <div className="flex flex-col items-center py-10 text-center">
-            <button onClick={() => openJournalEditor(null)} className="group flex flex-col items-center">
-              <span className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-500/10 text-violet-500 transition-all group-hover:scale-105 group-hover:bg-violet-500/20">
-                <Icon name="PenLine" className="h-6 w-6" />
-              </span>
-              <p className="text-sm font-medium">Start your first journal entry</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">A full-page editor with rich text formatting awaits.</p>
-            </button>
-          </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {journals.slice(0, 4).map((j: any, i: number) => (
-              <motion.button
-                key={j.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.05 }}
-                onClick={() => openJournalEditor(j.id)}
-                className="group rounded-xl border border-border/60 p-4 text-left transition-all hover:border-violet-500/30 hover:shadow-sm"
-              >
-                <div className="mb-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-                  <Icon name="Calendar" className="h-3 w-3" />
-                  {fmtDate(j.scheduledAt || j.createdAt, "EEE, MMM d · p")}
-                  {j.project && (
-                    <span className="inline-flex items-center gap-1" style={{ color: j.project.color }}>
-                      · {j.project.name}
-                    </span>
-                  )}
-                </div>
-                <h4 className="text-sm font-semibold">{j.title}</h4>
-                {j.content && (
-                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{j.content}</p>
-                )}
-              </motion.button>
-            ))}
-          </div>
-        )}
-      </SectionCard>
     </div>
   );
 }

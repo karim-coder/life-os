@@ -35,7 +35,7 @@ import * as profile from "@/app/api/auth/profile/route";
 const dbName = new URL(process.env.DATABASE_URL || "postgresql://x/none").pathname;
 if (!/test|scratch/.test(dbName)) throw new Error(`Refusing to run against "${dbName}". Use a throwaway test database.`);
 
-const run = Date.now().toString(36);
+const run = crypto.randomUUID().slice(0, 8);
 type Person = { id: string; email: string; cookie: string };
 let alice: Person, bob: Person;
 
@@ -73,6 +73,12 @@ afterAll(async () => {
 });
 
 describe("sessions", () => {
+  test("two sign-ups with one email at the same moment make one account", async () => {
+    const body = { email: `twin-${run}@example.test`, password: "correct horse" };
+    const both = await Promise.all([1, 2].map(() => call(register.POST, null, { method: "POST", body })));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
   test("a made-up cookie is rejected everywhere", async () => {
     for (const cookie of ["lifeos-session=anything", "lifeos-session=a.b", "", "lifeos-session="]) {
       expect((await call(items.GET, cookie)).status).toBe(401);

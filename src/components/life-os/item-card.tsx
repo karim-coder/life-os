@@ -4,152 +4,83 @@ import { cn } from "@/lib/utils";
 import { Icon } from "./icon";
 import { ITEM_TYPE_MAP, DOMAIN_MAP, PRIORITY_META } from "@/lib/constants";
 import { smartDate, dateColor } from "@/lib/dates";
-import { useUpdateItem } from "@/lib/hooks";
-import { notify } from "@/lib/toast";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
-import { motion } from "framer-motion";
+import { useComplete } from "@/lib/complete";
+import { useLifeOS } from "@/store/life-os";
 
 interface ItemCardProps {
   item: any;
   onClick?: () => void;
-  compact?: boolean;
   showProject?: boolean;
   className?: string;
 }
 
-export function ItemCard({ item, onClick, compact, showProject, className }: ItemCardProps) {
-  const update = useUpdateItem();
-  const typeMeta = ITEM_TYPE_MAP[item.type] || { icon: "Circle", color: "#71717a", name: item.type };
-  const domain = item.domainId ? DOMAIN_MAP[item.domainId] : null;
-  const completable = typeMeta.completable || item.type === "task";
+export function CheckButton({ item }: { item: any }) {
+  const { setDone, isPending } = useComplete();
   const done = item.status === "done";
-
-  function toggleDone(e: React.MouseEvent) {
-    e.stopPropagation();
-    update.mutate({ id: item.id, status: done ? "active" : "done" }); notify.success(done ? "Reopened" : "Completed");
-  }
-
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.97 }}
-      transition={{ duration: 0.18 }}
-      onClick={onClick}
-      className={cn(
-        "group relative flex items-start gap-3 rounded-xl border border-border/60 bg-card/60 p-3 transition-all hover:border-border hover:bg-card hover:shadow-sm cursor-pointer",
-        done && "opacity-55",
-        className,
-      )}
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={done}
+      aria-label={`Done: ${item.title}`}
+      disabled={isPending}
+      onClick={(e) => {
+        e.stopPropagation();
+        setDone(item, !done);
+      }}
+      className="group/check -m-2.5 flex shrink-0 p-2.5"
     >
-      {/* type accent stripe */}
-      <span className="absolute left-0 top-3 bottom-3 w-1 rounded-full" style={{ background: typeMeta.color }} />
-
-      {/* checkbox or type icon */}
-      <div className="ml-1.5 flex-shrink-0 pt-0.5">
-        {completable ? (
-          <button onClick={toggleDone} className="flex h-5 w-5 items-center justify-center" aria-label="toggle complete">
-            <div
-              className={cn(
-                "flex h-[18px] w-[18px] items-center justify-center rounded-md border-2 transition-all",
-                done ? "border-transparent text-white" : "border-muted-foreground/40 hover:border-foreground/60",
-              )}
-              style={done ? { background: typeMeta.color } : {}}
-            >
-              {done && <Icon name="Check" className="h-3 w-3" strokeWidth={3} />}
-            </div>
-          </button>
-        ) : (
-          <div
-            className="flex h-7 w-7 items-center justify-center rounded-lg"
-            style={{ background: `${typeMeta.color}1a`, color: typeMeta.color }}
-          >
-            <Icon name={typeMeta.icon} className="h-3.5 w-3.5" />
-          </div>
+      <span
+        className={cn(
+          "flex size-[18px] items-center justify-center rounded-[5px] border-[1.5px]",
+          done ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/60 group-hover/check:border-primary group-hover/check:bg-accent",
         )}
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <h4
-            className={cn(
-              "text-sm font-medium leading-snug",
-              done && "line-through text-muted-foreground",
-            )}
-          >
-            {item.title}
-          </h4>
-          {item.priority > 0 && (
-            <span
-              className="mt-0.5 flex-shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-              style={{ background: `${PRIORITY_META[item.priority]?.color}1a`, color: PRIORITY_META[item.priority]?.color }}
-            >
-              {PRIORITY_META[item.priority]?.name}
-            </span>
-          )}
-        </div>
-
-        {!compact && item.content && (
-          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.content}</p>
-        )}
-
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {(item.dueDate || item.scheduledAt) && (
-            <span className={cn("inline-flex items-center gap-1 text-[11px] font-medium", dateColor(item.dueDate || item.scheduledAt))}>
-              <Icon name="CalendarClock" className="h-3 w-3" />
-              {smartDate(item.dueDate || item.scheduledAt)}
-            </span>
-          )}
-          {domain && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-              <span className="h-2 w-2 rounded-full" style={{ background: domain.color }} />
-              {domain.short}
-            </span>
-          )}
-          {showProject && item.project && (
-            <span
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
-              style={{ background: `${item.project.color}1a`, color: item.project.color }}
-            >
-              <Icon name="Folder" className="h-2.5 w-2.5" />
-              {item.project.name}
-            </span>
-          )}
-          {item.tags?.length > 0 &&
-            item.tags.slice(0, 3).map((t: any) => (
-              <span
-                key={t.tag.id}
-                className="rounded-md px-1.5 py-0.5 text-[10px] font-medium"
-                style={{ background: `${t.tag.color}1a`, color: t.tag.color }}
-              >
-                #{t.tag.name}
-              </span>
-            ))}
-          {item.metadata?.amount != null && (
-            <span className="text-[11px] font-semibold" style={{ color: item.metadata.kind === "income" ? "#10b981" : "#f43f5e" }}>
-              {item.metadata.kind === "income" ? "+" : "−"}${Number(item.metadata.amount).toLocaleString()}
-            </span>
-          )}
-          {item.metadata?.rating && (
-            <span className="inline-flex items-center gap-0.5 text-[11px] text-amber-500">
-              <Icon name="Star" className="h-3 w-3 fill-amber-400 text-amber-400" />
-              {item.metadata.rating}
-            </span>
-          )}
-        </div>
-      </div>
-    </motion.div>
+      >
+        {done && <Icon name="Check" className="h-3 w-3" strokeWidth={3.5} />}
+      </span>
+    </button>
   );
 }
 
-export function ItemCardList({ items, showProject }: { items: any[]; showProject?: boolean }) {
+export function ItemCard({ item, onClick, showProject, className }: ItemCardProps) {
+  const openItemDetail = useLifeOS((s) => s.openItemDetail);
+  const type = ITEM_TYPE_MAP[item.type] || { icon: "Circle", color: "#7d8580", name: item.type };
+  const domain = DOMAIN_MAP[item.domain?.key];
+  const done = item.status === "done";
+  const date = item.dueDate || item.scheduledAt;
+  const priority = item.priority > 0 ? PRIORITY_META[item.priority] : null;
+  const amount = item.metadata?.amount;
+
   return (
-    <div className="flex flex-col gap-2">
-      {items.map((item) => (
-        <ItemCard key={item.id} item={item} showProject={showProject} />
-      ))}
+    <div className={cn("relative flex items-start gap-3 rounded-lg border border-border bg-card p-3 hover:border-input", done && "text-muted-foreground", className)}>
+      <div className="relative z-10 flex pt-0.5">
+        {type.completable ? <CheckButton item={item} /> : <Icon name={type.icon} className="mt-px h-[18px] w-[18px]" style={{ color: type.color }} />}
+      </div>
+      <div className="min-w-0 flex-1">
+        {/* The button covers the card, so the whole row opens the item. */}
+        <button
+          type="button"
+          onClick={onClick ?? (() => openItemDetail(item.id))}
+          className={cn("block w-full text-left text-sm font-medium break-words after:absolute after:inset-0 after:rounded-lg", done && "line-through")}
+        >
+          {item.title}
+        </button>
+        {item.content && item.type !== "task" && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{item.content}</p>}
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground empty:hidden">
+          {date && (
+            <span className={cn("inline-flex items-center gap-1", !done && item.dueDate && type.completable && dateColor(date))}>
+              {item.metadata?.recurring && item.metadata.recurring !== "one-time" && <Icon name="Repeat" className="h-3 w-3" aria-label="Repeats" />}
+              {smartDate(date)}
+            </span>
+          )}
+          {priority && <span className="inline-flex items-center gap-1"><Icon name="Flag" className="h-3 w-3" style={{ color: priority.color }} />{priority.name}</span>}
+          {domain && <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-[2px]" style={{ background: domain.color }} />{domain.short}</span>}
+          {showProject && item.project && <span className="inline-flex items-center gap-1"><Icon name="Folder" className="h-3 w-3" style={{ color: item.project.color }} />{item.project.name}</span>}
+          {item.tags?.slice(0, 3).map((t: any) => <span key={t.tag.id}>#{t.tag.name}</span>)}
+          {amount != null && <span className={cn("font-medium tabular-nums", item.metadata.kind === "income" ? "text-primary" : "text-foreground")}>{item.metadata.kind === "income" ? "+" : ""}${Number(amount).toLocaleString()}</span>}
+          {item.metadata?.rating > 0 && <span className="inline-flex items-center gap-0.5"><Icon name="Star" className="h-3 w-3 fill-now-fill text-now-fill" />{item.metadata.rating}</span>}
+        </div>
+      </div>
     </div>
   );
 }

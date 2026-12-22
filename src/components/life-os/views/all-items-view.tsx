@@ -1,117 +1,58 @@
 "use client";
 
-import { useState } from "react";
-import { useLifeOS } from "@/store/life-os";
+import { useDeferredValue, useState } from "react";
 import { useItems } from "@/lib/hooks";
-import { Icon } from "../icon";
-import { PageHeader, EmptyState } from "../layout";
-import { ItemCard } from "../item-card";
+import { DOMAINS, ITEM_TYPES } from "@/lib/constants";
+import { useLifeOS } from "@/store/life-os";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ITEM_TYPES, ITEM_TYPE_MAP, DOMAINS } from "@/lib/constants";
-import { cn } from "@/lib/utils";
+import { Icon } from "../icon";
+import { EmptyState, PageHeader } from "../layout";
+import { ItemCard } from "../item-card";
+
+const LIMIT = 200;
+const STATUSES = [["active,inbox", "Open"], ["done", "Done"], ["snoozed", "Snoozed"], ["archived", "Archived"], ["active,inbox,done,snoozed,archived", "Everything"]];
+const SORTS = [["updatedAt:desc", "Recently changed"], ["createdAt:desc", "Newest"], ["createdAt:asc", "Oldest"], ["dueDate:asc", "Due date"], ["title:asc", "Title, A to Z"]];
 
 export function AllItemsView() {
-  const { openItemDetail, openItemEditor } = useLifeOS();
+  const openItemEditor = useLifeOS((s) => s.openItemEditor);
   const [q, setQ] = useState("");
-  const [typeFilter, setTypeFilter] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<string>("active");
-  const [sort, setSort] = useState("updatedAt:desc");
-  const [orderBy, order] = sort.split(":");
-
+  const [f, setF] = useState({ status: STATUSES[0][0], type: "", domain: "", sort: SORTS[0][0] });
+  const [orderBy, order] = f.sort.split(":");
+  const search = useDeferredValue(q.trim());
   const { data, isLoading } = useItems({
-    ...(q ? { q } : {}),
-    ...(typeFilter ? { type: typeFilter } : {}),
-    status: statusFilter,
-    orderBy,
-    order,
+    ...(search && { q: search }),
+    ...(f.type && { type: f.type }),
+    ...(f.domain && { domain: f.domain }),
+    status: f.status, orderBy, order, limit: String(LIMIT),
   });
-  const items = data?.items || [];
+  const items = data?.items ?? [];
+  const select = (key: keyof typeof f, label: string, options: string[][]) => (
+    <select aria-label={label} value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm">
+      {options.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+    </select>
+  );
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="All Items"
-        subtitle="The full stream of your digital brain — every task, note, journal, habit, and idea."
-        icon="Layers"
-        color="#71717a"
-        actions={
-          <Button onClick={() => openItemEditor()} className="gap-1.5">
-            <Icon name="Plus" className="h-4 w-4" /> New item
-          </Button>
-        }
-      />
-
-      {/* Filters */}
-      <div className="space-y-3">
-        <div className="relative">
-          <Icon name="Search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title or content…" className="pl-9" />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1 rounded-lg bg-muted p-1">
-            {["active", "done", "inbox", "archived", "all"].map((s) => (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s === "all" ? "active,done,archived,inbox,snoozed" : s)}
-                className={cn("rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-all", statusFilter === s || (s === "all" && statusFilter.includes(",")) ? "bg-background shadow-sm" : "text-muted-foreground")}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-          <Select value={sort} onValueChange={setSort}>
-            <SelectTrigger className="h-9 w-[170px]" aria-label="Sort items">
-              <Icon name="ArrowUpDown" className="h-3.5 w-3.5 text-muted-foreground" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="end">
-              <SelectItem value="updatedAt:desc">Recently updated</SelectItem>
-              <SelectItem value="createdAt:desc">Recently created</SelectItem>
-              <SelectItem value="dueDate:asc">Due date</SelectItem>
-              <SelectItem value="title:asc">Title A–Z</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            onClick={() => setTypeFilter(null)}
-            className={cn("rounded-full px-2.5 py-1 text-xs font-medium transition-all", !typeFilter ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/70")}
-          >
-            All types
-          </button>
-          {ITEM_TYPES.map((t) => {
-            const on = typeFilter === t.type;
-            return (
-              <button
-                key={t.type}
-                onClick={() => setTypeFilter(t.type)}
-                className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-all", on ? "text-white" : "bg-muted text-muted-foreground hover:bg-muted/70")}
-                style={on ? { background: t.color } : {}}
-              >
-                <Icon name={t.icon} className="h-3 w-3" />
-                {t.name}
-              </button>
-            );
-          })}
-        </div>
+    <div className="space-y-5">
+      <PageHeader title="All items" subtitle="Everything you have saved, in one list." actions={<Button onClick={() => openItemEditor()}><Icon name="Plus" /> New item</Button>} />
+      <div className="flex flex-wrap gap-2">
+        <label className="flex h-9 min-w-52 flex-1 items-center gap-2 rounded-md border border-input px-3 focus-within:border-ring">
+          <Icon name="Search" className="text-muted-foreground" />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search titles and text" className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm" />
+        </label>
+        {select("status", "Status", STATUSES)}
+        {select("type", "Type", [["", "All types"], ...ITEM_TYPES.map((t) => [t.type, t.name])])}
+        {select("domain", "Life domain", [["", "All domains"], ...DOMAINS.map((d) => [d.key, d.name])])}
+        {select("sort", "Sort by", SORTS)}
       </div>
-
       {isLoading ? (
-        <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-16 skeleton rounded-xl bg-muted/40" />)}</div>
-      ) : items.length === 0 ? (
-        <EmptyState icon="Layers" title="No items match" description="Try clearing filters or capturing something new." />
+        <div className="grid gap-2 sm:grid-cols-2">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton h-20 rounded-lg" />)}</div>
+      ) : !items.length ? (
+        <EmptyState icon="Search" title="No matches" description={search ? `Nothing found for “${search}”. Try another word, or change the filters.` : "Nothing here with these filters."} />
       ) : (
         <>
-          <p className="text-xs text-muted-foreground">{items.length} item{items.length !== 1 ? "s" : ""}</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {items.map((item) => (
-              <ItemCard key={item.id} item={item} showProject onClick={() => openItemDetail(item.id)} />
-            ))}
-          </div>
+          <p className="text-sm text-muted-foreground" aria-live="polite">{items.length === LIMIT ? `The first ${LIMIT} items. Search or filter to narrow it down.` : `${items.length} ${items.length === 1 ? "item" : "items"}`}</p>
+          <div className="grid items-start gap-2 sm:grid-cols-2">{items.map((item) => <ItemCard key={item.id} item={item} showProject />)}</div>
         </>
       )}
     </div>

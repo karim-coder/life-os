@@ -1,248 +1,149 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { useLifeOS } from "@/store/life-os";
+import { useState } from "react";
+import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, startOfMonth, startOfWeek } from "date-fns";
 import { useCalendar } from "@/lib/hooks";
-import { Icon } from "../icon";
-import { PageHeader, SectionCard, EmptyState } from "../layout";
-import { Button } from "@/components/ui/button";
-import { Toggle } from "@/components/ui/toggle";
-import { ITEM_TYPES, ITEM_TYPE_MAP, DOMAINS, DOMAIN_MAP } from "@/lib/constants";
-import { fmtDate, smartDate } from "@/lib/dates";
-import {
-  startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval,
-  isSameMonth, isSameDay, addMonths, subMonths, format,
-} from "date-fns";
+import { DOMAINS, DOMAIN_MAP, ITEM_TYPES, ITEM_TYPE_MAP } from "@/lib/constants";
+import { onDay } from "@/lib/dates";
+import { useReschedule, type CalendarEntry } from "@/lib/reschedule";
 import { cn } from "@/lib/utils";
-import { motion } from "framer-motion";
+import { useLifeOS } from "@/store/life-os";
+import { Button } from "@/components/ui/button";
+import { Icon } from "../icon";
+import { FilterChip, PageHeader, SectionCard } from "../layout";
+import { QuickLine } from "../quick-line";
+
+const NONE = "#7d8580";
+export const entryColor = (it: any) => DOMAIN_MAP[it.domain?.key]?.color ?? NONE;
+
+export function Stepper({ label, onStep, onToday, today }: { label: string; onStep: (n: number) => void; onToday: () => void; today: string }) {
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={onToday}>{today}</Button>
+      <Button variant="outline" size="icon" className="size-8" aria-label={`Previous ${label}`} onClick={() => onStep(-1)}><Icon name="ChevronLeft" /></Button>
+      <Button variant="outline" size="icon" className="size-8" aria-label={`Next ${label}`} onClick={() => onStep(1)}><Icon name="ChevronRight" /></Button>
+    </>
+  );
+}
 
 export function CalendarView() {
   const { calendarLayers, toggleLayer, calendarLayerMode, setCalendarLayerMode, openItemDetail } = useLifeOS();
-  const [cursor, setCursor] = useState(new Date());
-  const [selectedDay, setSelectedDay] = useState<Date | null>(new Date());
+  const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  const [day, setDay] = useState(() => new Date());
+  const [dragged, setDragged] = useState<CalendarEntry | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const reschedule = useReschedule();
 
-  const monthStart = startOfMonth(cursor);
-  const monthEnd = endOfMonth(cursor);
-  const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
-  const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
-  const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
-
-  const from = gridStart.toISOString();
-  const to = gridEnd.toISOString();
-  const layersParam = calendarLayers.length ? calendarLayers.join(",") : undefined;
-
+  const start = startOfWeek(month, { weekStartsOn: 1 });
+  const end = endOfWeek(endOfMonth(month), { weekStartsOn: 1 });
+  const days = eachDayOfInterval({ start, end });
   const { data, isLoading } = useCalendar({
-    from,
-    to,
-    ...(layersParam ? { layers: layersParam, layerMode: calendarLayerMode } : {}),
+    from: start.toISOString(),
+    to: end.toISOString(),
+    ...(calendarLayers.length ? { layers: calendarLayers.join(","), layerMode: calendarLayerMode } : {}),
   });
-
-  const dayMap = useMemo(() => {
-    const m: Record<string, any[]> = {};
-    if (data?.days) {
-      for (const [k, v] of Object.entries(data.days)) m[k] = v as any[];
-    }
-    return m;
-  }, [data]);
-
-  const layers = calendarLayerMode === "type" ? ITEM_TYPES.map((t) => ({ id: t.type, name: t.name, color: t.color, icon: t.icon })) : DOMAINS.map((d) => ({ id: d.key, name: d.name, color: d.color, icon: d.icon }));
-
-  const selectedDayItems = selectedDay ? dayMap[format(selectedDay, "yyyy-MM-dd")] || [] : [];
+  const on = (d: Date): CalendarEntry[] => data?.days?.[format(d, "yyyy-MM-dd")] ?? [];
+  const layers = calendarLayerMode === "domain" ? DOMAINS.map((d) => ({ id: d.key as string, name: d.name, color: d.color })) : ITEM_TYPES.map((t) => ({ id: t.type, name: t.name, color: undefined }));
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Master Calendar"
-        subtitle="Everything with a date — tasks, bills, appointments, birthdays — in one view."
-        icon="CalendarDays"
-        color="#06b6d4"
-        actions={
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setCursor(subMonths(cursor, 1))}>
-              <Icon name="ChevronLeft" className="h-4 w-4" />
-            </Button>
-            <Button variant="outline" size="sm" className="h-8" onClick={() => { setCursor(new Date()); setSelectedDay(new Date()); }}>
-              Today
-            </Button>
-            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setCursor(addMonths(cursor, 1))}>
-              <Icon name="ChevronRight" className="h-4 w-4" />
-            </Button>
-          </div>
-        }
+        title={format(month, "MMMM yyyy")}
+        subtitle="Everything with a date. Drag something to another day to move it."
+        actions={<Stepper label="month" today="Today" onToday={() => { setMonth(startOfMonth(new Date())); setDay(new Date()); }} onStep={(n) => setMonth(addMonths(month, n))} />}
       />
-
-      <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
-        {/* Calendar grid */}
-        <SectionCard className="overflow-hidden p-0">
-          {/* Month header */}
-          <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-            <h2 className="text-lg font-semibold">{format(cursor, "MMMM yyyy")}</h2>
-            <span className="text-xs text-muted-foreground">
-              {Object.values(dayMap).reduce((s, v) => s + v.length, 0)} items this view
-            </span>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_290px]">
+        <div className={cn("overflow-hidden rounded-lg border border-border bg-card", isLoading && "opacity-60")} aria-busy={isLoading}>
+          <div className="grid grid-cols-7 border-b border-border">
+            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} className="py-2 text-center text-sm text-muted-foreground">{d}</div>)}
           </div>
-
-          {/* Weekday header */}
-          <div className="grid grid-cols-7 border-b border-border/60">
-            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-              <div key={d} className="px-2 py-2 text-center text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {d}
-              </div>
-            ))}
-          </div>
-
-          {/* Days */}
-          <div className="grid grid-cols-7">
-            {isLoading ? (
-              Array.from({ length: 35 }).map((_, i) => (
-                <div key={i} className="min-h-[88px] border-b border-r border-border/40 p-1.5">
-                  <div className="mb-1 h-5 w-5 skeleton rounded-full bg-muted/40" />
-                  <div className="space-y-1">
-                    <div className="h-3 w-full skeleton rounded bg-muted/30" />
-                    {i % 3 === 0 && <div className="h-3 w-2/3 skeleton rounded bg-muted/30" />}
+          <div className="grid grid-cols-7 gap-px bg-border">
+            {days.map((d) => {
+              const key = format(d, "yyyy-MM-dd");
+              const list = on(d);
+              const selected = isSameDay(d, day);
+              return (
+                <div
+                  key={key}
+                  onClick={() => setDay(d)}
+                  onDragOver={(e) => { if (dragged) { e.preventDefault(); setOver(key); } }}
+                  onDragLeave={() => setOver(null)}
+                  onDrop={() => { if (dragged) reschedule(dragged, d); setOver(null); setDragged(null); }}
+                  className={cn("min-h-16 min-w-0 cursor-pointer bg-card p-1 sm:min-h-[104px] sm:p-1.5", !isSameMonth(d, month) && "bg-background", (selected || over === key) && "bg-accent")}
+                >
+                  <button
+                    aria-label={`${format(d, "EEEE d MMMM")}, ${list.length} ${list.length === 1 ? "item" : "items"}`}
+                    aria-pressed={selected}
+                    className={cn("mb-1 flex size-6 items-center justify-center rounded-md text-sm tabular-nums", isToday(d) ? "bg-now-fill font-semibold text-black" : isSameMonth(d, month) ? "" : "text-muted-foreground")}
+                  >
+                    {format(d, "d")}
+                  </button>
+                  <div className="flex flex-wrap gap-1 sm:block sm:space-y-0.5">
+                    {list.slice(0, 3).map((it) => (
+                      <button
+                        key={it.id + it._dateField}
+                        draggable
+                        title={it.title}
+                        tabIndex={-1}
+                        onDragStart={() => setDragged(it)}
+                        onDragEnd={() => { setDragged(null); setOver(null); }}
+                        onClick={(e) => { e.stopPropagation(); setDay(d); if (window.innerWidth >= 640) openItemDetail(it.id); }}
+                        className="flex max-w-full items-center gap-1.5 rounded text-left text-xs sm:w-full sm:px-1 sm:py-0.5 sm:hover:bg-accent"
+                      >
+                        <span className="size-2 shrink-0 rounded-[2px]" style={{ background: entryColor(it) }} />
+                        <span className={cn("hidden truncate sm:block", it.status === "done" && "text-muted-foreground line-through")}>{it.title}</span>
+                      </button>
+                    ))}
+                    {list.length > 3 && <span className="text-xs text-muted-foreground sm:block sm:pl-1">+{list.length - 3}<span className="hidden sm:inline"> more</span></span>}
                   </div>
                 </div>
-              ))
-            ) : days.map((day, i) => {
-              const key = format(day, "yyyy-MM-dd");
-              const items = dayMap[key] || [];
-              const inMonth = isSameMonth(day, cursor);
-              const isToday = isSameDay(day, new Date());
-              const isSelected = selectedDay && isSameDay(day, selectedDay);
-              return (
-                <button
-                  key={i}
-                  onClick={() => setSelectedDay(day)}
-                  className={cn(
-                    "min-h-[88px] border-b border-r border-border/40 p-1.5 text-left transition-colors hover:bg-muted/40",
-                    !inMonth && "bg-muted/20 opacity-50",
-                    (i + 1) % 7 === 0 && "border-r-0",
-                    isSelected && "bg-primary/5 ring-1 ring-inset ring-primary/30",
-                  )}
-                >
-                  <div className="mb-1 flex items-center justify-between">
-                    <span
-                      className={cn(
-                        "flex h-6 w-6 items-center justify-center rounded-full text-xs",
-                        isToday ? "bg-primary font-bold text-primary-foreground" : "text-muted-foreground",
-                      )}
-                    >
-                      {format(day, "d")}
-                    </span>
-                    {items.length > 3 && (
-                      <span className="text-[9px] text-muted-foreground">+{items.length - 3}</span>
-                    )}
-                  </div>
-                  <div className="space-y-0.5">
-                    {items.slice(0, 3).map((it, idx) => {
-                      const m = ITEM_TYPE_MAP[it.type] || { color: "#71717a", icon: "Circle" };
-                      return (
-                        <div
-                          key={idx}
-                          className="flex items-center gap-1 rounded px-1 py-0.5 text-[10px] font-medium"
-                          style={{ background: `${m.color}1a`, color: m.color }}
-                        >
-                          <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: m.color }} />
-                          <span className="truncate">{it.title}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </button>
               );
             })}
           </div>
-        </SectionCard>
+        </div>
 
-        {/* Right column: layers + selected day */}
         <div className="space-y-6">
-          {/* Layers */}
-          <SectionCard title="Layers" icon="Layers">
-            <div className="mb-3 flex gap-1 rounded-lg bg-muted p-1">
-              <button
-                onClick={() => setCalendarLayerMode("type")}
-                className={cn("flex-1 rounded-md py-1 text-xs font-medium transition-all", calendarLayerMode === "type" ? "bg-background shadow-sm" : "text-muted-foreground")}
-              >
-                By type
-              </button>
-              <button
-                onClick={() => setCalendarLayerMode("domain")}
-                className={cn("flex-1 rounded-md py-1 text-xs font-medium transition-all", calendarLayerMode === "domain" ? "bg-background shadow-sm" : "text-muted-foreground")}
-              >
-                By domain
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {layers.map((l) => {
-                const on = calendarLayers.includes(l.id);
-                return (
-                  <button
-                    key={l.id}
-                    onClick={() => toggleLayer(l.id)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-all",
-                      on ? "border-transparent text-white" : "border-border/60 text-muted-foreground hover:bg-muted",
-                    )}
-                    style={on ? { background: l.color } : {}}
-                  >
-                    <span className="h-2 w-2 rounded-full" style={{ background: on ? "white" : l.color }} />
-                    {l.name}
-                  </button>
-                );
-              })}
-              {calendarLayers.length > 0 && (
-                <button onClick={() => calendarLayers.forEach(toggleLayer)} className="text-xs text-muted-foreground underline">
-                  clear
-                </button>
-              )}
-            </div>
-            <p className="mt-3 text-[11px] text-muted-foreground">
-              {calendarLayers.length === 0 ? "Showing all layers" : `Filtering to ${calendarLayers.length} layer${calendarLayers.length > 1 ? "s" : ""}`}
-            </p>
+          <SectionCard title={format(day, "EEEE d MMMM")}>
+            <QuickLine key={format(day, "yyyy-MM-dd")} defaults={{ dueDate: onDay(day) }} placeholder="Add to this day" />
+            {on(day).length ? (
+              <ul className="mt-2 divide-y divide-border">
+                {on(day).map((it) => (
+                  <li key={it.id + it._dateField}>
+                    <button onClick={() => openItemDetail(it.id)} className="flex w-full items-start gap-2.5 py-2.5 text-left">
+                      <span className="mt-1.5 size-2.5 shrink-0 rounded-[3px]" style={{ background: entryColor(it) }} />
+                      <span className="min-w-0 flex-1">
+                        <span className={cn("block text-sm", it.status === "done" && "text-muted-foreground line-through")}>{it.title}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {ITEM_TYPE_MAP[it.type]?.name}, {entryTime(it)}{it.metadata?.amount ? `, $${Number(it.metadata.amount).toLocaleString()}` : ""}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="mt-3 text-sm text-muted-foreground">Nothing planned.</p>}
           </SectionCard>
 
-          {/* Selected day detail */}
-          <SectionCard
-            title={selectedDay ? format(selectedDay, "EEEE, MMM d") : "Select a day"}
-            icon="CalendarClock"
-          >
-            {selectedDayItems.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">Nothing scheduled.</p>
-            ) : (
-              <div className="max-h-96 space-y-2 overflow-y-auto">
-                {selectedDayItems.map((it) => {
-                  const m = ITEM_TYPE_MAP[it.type] || { color: "#71717a", icon: "Circle", name: it.type };
-                  return (
-                    <motion.button
-                      key={it.id}
-                      layout
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      onClick={() => openItemDetail(it.id)}
-                      className="flex w-full items-start gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-muted/50"
-                    >
-                      <span
-                        className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg"
-                        style={{ background: `${m.color}1a`, color: m.color }}
-                      >
-                        <Icon name={m.icon} className="h-3.5 w-3.5" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{it.title}</p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {m.name}
-                          {it._dateField === "due" ? " · due" : it._dateField === "scheduled" ? " · scheduled" : ""}
-                          {it.metadata?.amount ? ` · $${it.metadata.amount}` : ""}
-                        </p>
-                      </div>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            )}
+          <SectionCard title="Show">
+            <div className="mb-3 flex gap-1 rounded-md bg-muted p-1">
+              {(["domain", "type"] as const).map((m) => (
+                <button key={m} aria-pressed={calendarLayerMode === m} onClick={() => setCalendarLayerMode(m)} className={cn("flex-1 rounded py-1 text-sm", calendarLayerMode === m ? "bg-card font-medium" : "text-muted-foreground")}>
+                  {m === "domain" ? "Life domain" : "Type"}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {layers.map((l) => <FilterChip key={l.id} color={l.color} on={calendarLayers.includes(l.id)} onClick={() => toggleLayer(l.id)}>{l.name}</FilterChip>)}
+            </div>
+            {calendarLayers.length > 0 && <button onClick={() => calendarLayers.forEach(toggleLayer)} className="mt-3 text-sm font-medium text-primary hover:underline">Show everything</button>}
           </SectionCard>
         </div>
       </div>
     </div>
   );
+}
+
+export function entryTime(it: CalendarEntry) {
+  const date = { due: it.dueDate, scheduled: it.scheduledAt, start: it.startDate }[it._dateField];
+  return format(new Date(date), "HH:mm");
 }
