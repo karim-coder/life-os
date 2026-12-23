@@ -15,16 +15,29 @@ export interface SessionData {
   expiresAt: number;
 }
 
-// Read lazily: `next build` also runs with NODE_ENV=production.
-function secret(): string {
-  const value = process.env.SESSION_SECRET;
-  if (process.env.NODE_ENV === "production" && (!value || value === DEV_SECRET)) {
-    throw new Error(
-      "SESSION_SECRET is missing or still set to the public example value. " +
-        "Generate one with `openssl rand -hex 32` and set it before starting Life OS.",
-    );
+/** A key only this server can work out, made from the password in DATABASE_URL. Null if that password is short enough to guess. */
+function databaseKey(): string | null {
+  try {
+    const url = process.env.DATABASE_URL ?? "";
+    if (new URL(url).password.length < 12) return null;
+    return crypto.createHmac("sha256", url).update("life-os session key").digest("hex");
+  } catch {
+    return null;
   }
-  return value || DEV_SECRET;
+}
+
+// Read lazily: `next build` also runs with NODE_ENV=production.
+export function secret(): string {
+  const value = process.env.SESSION_SECRET;
+  if (value && value !== DEV_SECRET) return value;
+  if (process.env.NODE_ENV !== "production") return DEV_SECRET;
+  // The example value is public, so signing with it would let anyone forge a session.
+  const key = databaseKey();
+  if (key) return key;
+  throw new Error(
+    "SESSION_SECRET is missing or still set to the public example value. " +
+      "Generate one with `openssl rand -hex 32` and set it before starting Life OS.",
+  );
 }
 
 function sign(payload: string) {

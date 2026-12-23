@@ -78,7 +78,7 @@ Import the repository, then set `DATABASE_URL` (Neon and Supabase both work) and
 | Variable | Needed | What it does |
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | PostgreSQL connection |
-| `SESSION_SECRET` | In production | Signs sign-in cookies. Use `openssl rand -hex 32` |
+| `SESSION_SECRET` | In production | Signs sign-in cookies. Use `openssl rand -hex 32`. If it is missing or still the example, a key is made from the password in `DATABASE_URL`, when that has 12 characters or more |
 | `DISABLE_DEMO` | No | `true` turns off the shared demo account. Already on in Docker |
 | `DISABLE_REGISTRATION` | No | `true` stops new sign-ups |
 | `NEXT_PUBLIC_SITE_URL` | No | Public address for search engines and link previews. Read at build time |
@@ -90,7 +90,7 @@ AI providers are set up inside the app, under Settings. OpenAI-compatible servic
 Version 1 did not tie data to an account, so **anyone who could reach a copy could read everything in it**. Please upgrade.
 
 1. Export a backup from Settings.
-2. Set a strong `SESSION_SECRET`. Production refuses the example value.
+2. Set a strong `SESSION_SECRET`. Production never signs with the example value.
 3. Run `bun run db:push`, then start the new version. Everyone has to sign in again.
 4. If the copy has one account, your old data is attached to it when you sign in. If it has several, old data stays hidden until you say whose it is:
 
